@@ -46,7 +46,11 @@
 void input_init(void);
 void input_pump(void);
 
+#ifdef SR_PS5
+#define EFB_SCALE 4  /* PS5: up to 4x (2560x2112 at 4:3), shown on a 1080p or 4K TV (settings pc_scale) */
+#else
 #define EFB_SCALE 2
+#endif
 static float g_s = EFB_SCALE;
 #define SC(v) ((uint32_t)((float)(v) * g_s + 0.5f))
 /* the wide screen modes (gx_render.h GX_XR_WIDE_K): X is also scaled by this frame's k; the EFB is
@@ -70,7 +74,11 @@ static float g_k = 1.0f;
 #define XF_IMAGE_CHUNKS 12
 #define XF_IMAGE_BYTES (XF_IMAGE_CHUNKS * GX_XFM_CHUNK * 4)
 static const uint8_t k_xf_image_chunks[XF_IMAGE_CHUNKS] = {0, 1, 2, 3, 16, 17, 20, 21, 22, 23, 24, 25};
+#ifdef SR_PS5
+#define IMAGE_POOL (1024u << 20)  /* PS5: room for the 4x EFB, its depth and the scaled EFB copies */
+#else
 #define IMAGE_POOL (384u << 20)
+#endif
 #define PIPE_CACHE_FILE (g_dual_src ? (g_dynamic ? "vk_pipeline_cache.bin" : "vk_pipeline_cache_legacy.bin") : \
                         (g_dynamic ? "vk_pipeline_cache_single_v1.bin" : "vk_pipeline_cache_legacy_single_v1.bin"))
 #define PIPE_KEYS_FILE (g_dual_src ? "vk_pipeline_keys.bin" : "vk_pipeline_keys_single_v1.bin")

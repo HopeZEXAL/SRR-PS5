@@ -42,7 +42,22 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #endif
 /* picture options (Display tab): each one shows only on platforms whose renderer does it
  * (docs/notes/picture-options-port.md). PC and Linux: render_gl.c has them all. */
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+/* the Riders Plus options' default, as the tooltips say it (settings.c: off on the PS5) */
+#ifdef SR_PS5
+#define RP_DEFAULT "Off by default"
+#else
+#define RP_DEFAULT "On by default"
+#endif
+/* PS5 (SRR-PS5): render_vk.c on RADV, a TV and a DualSense: the PC's 1x-4x resolution (render_vk.c allocates
+ * the EFB at 4x there), FSR, bloom and grading; the consoles' frame-rate choices; no window, MSAA, per-pixel
+ * lighting or bug-report folder */
+#if defined(SR_PS5)
+#define PIC_SCALE_SLIDER 1
+#define PIC_FSR 1
+#define PIC_BLOOM 1
+#define PIC_GRADE 1
+#endif
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
 #define PIC_SCALE_SLIDER 1  /* 1x-4x */
 #define PIC_MSAA 1
 #define PIC_FSR 1
@@ -63,7 +78,7 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #define PIC_BLOOM 1
 #define PIC_GRADE 1
 #endif
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
 #define HAVE_BUG_REPORT 1
 int platform_bug_report(char* name, size_t n);  /* platform_host.c */
 void platform_open_game_folder(void);
@@ -520,7 +535,7 @@ void tab_display() {
 #endif
 }
 
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
 /* PC: frame rate presets. 30 = the game's 30 fps mode, 60 = the game's own pacing, the others draw in-between
  * pictures (render_gl.c; the game itself always runs 60 steps a second) */
 static void pc_frame_rate() {
@@ -556,7 +571,7 @@ static void pc_frame_rate() {
 
 void tab_performance() {
     heading("Frame rate");
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
     pc_frame_rate();
 #else
     static const char* const tips[FR_MODES] = {
@@ -600,6 +615,12 @@ void tab_controls() {
     heading("Buttons");
     note("A B X Y = A B X Y,  + = START,  ZL / ZR = L / R,  R = Z,  sticks = control stick and C-stick, "
          "D-pad = D-pad. A single Joy-Con held sideways works as a small controller.");
+#elif defined(SR_PS5)
+    heading("Controller");
+    note("Cross Circle Square Triangle = A B X Y,  Options = START,  left stick = control stick,  right stick = "
+         "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
+         "More controllers are players 2 to 4.");
+    note("This menu: press L3 + R3 together, or hold the touchpad. L1 / R1 switch its tabs.");
 #elif defined(SR_PHONE)
     heading("Touch screen");
     note("Left half: the control stick (it appears where your thumb lands). Right side: JUMP (A, hold to charge), "
@@ -650,7 +671,7 @@ void tab_gameplay() {
     note("Buy it in the Shop, then pick it for Sonic in Player Entry.");
     heading("Races");
     if (check("Riders Plus", &g_settings.ring_cap_999,
-              "On by default: a racer keeps collecting rings past 100, up to 999, and a hit from an opponent's "
+              RP_DEFAULT ": a racer keeps collecting rings past 100, up to 999, and a hit from an opponent's "
               "boost or a fall off the course takes 100 rings instead of all of them. Two more gear levels: "
               "Lv. 4 at 200 rings and Lv. 5 at 350, each with a higher top speed and boost. The gold 100-ring "
               "capsule comes back 25 seconds after it is taken (+100 each time), dash panels push you 25 km/h "
@@ -662,21 +683,23 @@ void tab_gameplay() {
     /* the Riders Plus extras: a fold-out list under its check box, each on by default, active only with it */
     if (ImGui::TreeNode("Riders Plus features")) {
         ImGui::BeginDisabled(!g_settings.ring_cap_999);
+#ifndef SR_PS5  /* SRR-PS5 leaves Auto spin out (it kept the stick after a spin scene had ended, 2026-11-23) */
         if (check("Auto spin", &g_settings.auto_spin,
                   "On by default (with Riders Plus). In the Automatic Trails, where the game takes over and asks you "
                   "to rotate the Control Stick as fast as you can, it is spun for you at a fast player's pace (7 turns "
                   "a second): your speed and air climb, and no more wrecking your sticks. Only your own racers, never "
                   "the CPUs."))
             settings_apply();
+#endif
         if (check("Hold to boost", &g_settings.boost_hold,
-                  "On by default (with Riders Plus). Keep B (or X) held after boosting and the boost goes on, like "
+                  RP_DEFAULT " (with Riders Plus). Keep B (or X) held after boosting and the boost goes on, like "
                   "nitrous: boost speed (it pulls you back up to it after a turn or a bump), the boost look and "
                   "boost attacks, taking air for as long as you hold it. Let go or run out of air and it ends. A "
                   "quick tap is still the normal boost. Super Sonic keeps speeding up while you hold, up to "
                   "350 km/h. Online, the host's setting is used."))
             settings_apply();
         if (check("Ring Replenish", &g_settings.ring_replenish,
-                  "On by default (with Riders Plus). Super Sonic's air is his rings, so the game gives him "
+                  RP_DEFAULT " (with Riders Plus). Super Sonic's air is his rings, so the game gives him "
                   "nothing where other racers refill air. With this on he gains rings instead: in the spin "
                   "scenes, on rails, from tricks, from smashing objects, from flying and from air boxes. Online, "
                   "the host's setting is used."))
@@ -928,6 +951,33 @@ void fps_counter() {
     dl->AddText(ImVec2(16, 12), IM_COL32(255, 210, 46, 255), t);
 }
 
+#ifdef SR_PS5
+extern "C" int ps5_title_tip(int menu_opened);  /* platform/ps5/ps5_tip.c */
+static bool g_tip;                   /* the title-screen tip is shown */
+/* the title-screen tip, as FRR-PS5's: a blue pill near the bottom with the L3 / R3 buttons and what they open */
+void tip_box() {
+    if (!g_tip || g_open) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const char* text = "Settings menu   (or hold the touchpad)";
+    const float fs = ImGui::GetFontSize();
+    ImVec2 ts = ImGui::CalcTextSize(text);
+    const float badge_w = 40, badge_h = fs + 8, h = badge_h + 18;
+    const float w = 18 + 2 * (badge_w + 8) + 6 + ts.x + 24;
+    const float x0 = (OVERLAY_W - w) * 0.5f, y0 = OVERLAY_H - h - 36;
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(14, 74, 174, 235), h * 0.5f);
+    dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(120, 170, 255, 230), h * 0.5f, 0, 2.0f);
+    float x = x0 + 18;
+    const float by = y0 + (h - badge_h) * 0.5f;
+    for (const char* stick : {"L3", "R3"}) {
+        dl->AddRectFilled(ImVec2(x, by), ImVec2(x + badge_w, by + badge_h), IM_COL32(10, 31, 77, 255), 8.0f);
+        ImVec2 sw = ImGui::CalcTextSize(stick);
+        dl->AddText(ImVec2(x + (badge_w - sw.x) * 0.5f, by + 4), IM_COL32(255, 210, 46, 255), stick);
+        x += badge_w + 8;
+    }
+    dl->AddText(ImVec2(x + 6, y0 + (h - ts.y) * 0.5f), IM_COL32(255, 255, 255, 255), text);
+}
+#endif
+
 void banner_box() {
     if (!g_banner[0]) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
@@ -994,6 +1044,9 @@ void frame() {
     if (g_open) settings_window();
     fps_counter();
     banner_box();
+#ifdef SR_PS5
+    tip_box();
+#endif
     ImGui::Render();
     ImDrawData* dd = ImGui::GetDrawData();
     uint64_t h = draw_hash(dd);
@@ -1224,12 +1277,20 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
         g_shown_banner_seq = bseq;
     }
     static bool was_open;
+    bool tip_changed = false;
+#ifdef SR_PS5
+    bool tip = ps5_title_tip(g_open) != 0;
+    tip_changed = tip != g_tip;
+    g_tip = tip;
+    bool shown = g_open || g_settings.show_fps || g_banner[0] || g_tip;
+#else
     bool shown = g_open || g_settings.show_fps || g_banner[0];
+#endif
     /* the menu runs every frame while open (navigation, tooltips); the counter only when it changes */
     collect();
     /* a picture left waiting because the helper was busy is made again too */
     bool open_before = g_open;
-    if (g_open || fps_changed || banner_changed || was_open != g_open || g_retry) frame();
+    if (g_open || fps_changed || banner_changed || tip_changed || was_open != g_open || g_retry) frame();
     /* a touch on Close (or Quit) closes the menu inside frame(): that picture still shows the menu,
      * so the next call draws again without it */
     was_open = open_before;

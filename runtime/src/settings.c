@@ -9,7 +9,14 @@
 
 /* the Chaos Emerald unlock starts off: players who want to earn it themselves (user, 2026-11-07) */
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
+#ifdef SR_PS5
+/* SRR-PS5: the original game by default (every Riders Plus extra off; the user, 2026-11-23), picture at 4x
+ * (2560x2112 drawn, shown on the TV: sharp with smooth edges; render_vk.c) */
+Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 4, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0};
+static int g_ps5_defaults_seen;  /* settings.ini already holds the PS5 defaults (ps5_defaults=1) */
+#else
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1};
+#endif
 volatile int g_ring_cap = 999;  /* patches.txt: the most rings a racer holds */
 static int g_fixed_ring_cap;    /* settings_fix_ring_cap, 0 = the setting's */
 static int g_boost_hold;        /* Hold to boost in effect */
@@ -46,7 +53,11 @@ const char* settings_framerate_name(int mode) {
     return mode >= 0 && mode < FR_MODES ? names[mode] : "?";
 }
 
+#ifdef SR_PS5
+float settings_internal_scale(void) { return (float)g_settings.pc_scale; }  /* render_vk.c: 1x-4x (PS5 EFB at 4x) */
+#else
 float settings_internal_scale(void) { return g_settings.resolution == RES_2X ? 2.0f : g_settings.resolution == RES_1_5X ? 1.5f : g_settings.resolution == RES_1_25X ? 1.25f : 1.0f; }
+#endif
 
 /* an aspect from 4:3 to 32:9, rounded so the EFB is a whole number of
  * (even) pixels wide: 640 x k */
@@ -118,6 +129,8 @@ int settings_handheld_pc(void) {
 
 void settings_load(void) {
     FILE* f = fopen(platform_settings_path(), "r");
+    int had_file = f != NULL;  /* SR_PS5: an earlier build's settings.ini */
+    (void)had_file;
     if (f) {
         char line[128];
         while (fgets(line, sizeof line, f)) {
@@ -145,6 +158,9 @@ void settings_load(void) {
             else if (!strcmp(line, "char_light")) g_settings.char_light = v != 0;
             else if (!strcmp(line, "pc_fps") && settings_pc_fps_valid(v)) g_settings.pc_fps = v;
             else if (!strcmp(line, "pad_background")) g_settings.pad_background = v != 0;
+#ifdef SR_PS5
+            else if (!strcmp(line, "ps5_defaults")) g_ps5_defaults_seen = v != 0;
+#endif
             else if (!strcmp(line, "sharpness") && v >= 0 && v <= 100) g_settings.sharpness = v;
             else if (!strcmp(line, "update_check")) g_settings.update_check = v != 0;
             else if (!strcmp(line, "ring_cap_999")) g_settings.ring_cap_999 = v != 0;
@@ -184,6 +200,21 @@ void settings_load(void) {
      * widescreen" (1) and "16:9 stretched" (2) read as Fit; the HUD is never stretched */
     if (g_settings.screen == SCREEN_WIDE || g_settings.screen == SCREEN_REMOVED_2) g_settings.screen = SCREEN_FIT;
     g_settings.hud_stretch = 0;
+#ifdef SR_PS5
+    /* a settings.ini from an earlier SRR-PS5 build (the recomp's defaults: extras on, the PC's picture options):
+     * the extras and cheats off once, the resolution at 4x, no PC-only picture rate or sharpening; the screen,
+     * field of view and colour choices stay. Auto spin is never on here. */
+    if (!g_ps5_defaults_seen && had_file) {
+        g_settings.ring_cap_999 = g_settings.boost_hold = g_settings.ring_replenish = 0;
+        g_settings.super_flight = g_settings.no_ring_drain = g_settings.chaos_emerald = 0;
+        g_settings.pc_scale = 4;
+        g_settings.pc_fps = 0;
+        g_settings.sharpness = 0;
+        rt_log("[settings] PS5 defaults applied once to the earlier settings.ini (extras off, 4x picture)");
+    }
+    g_settings.auto_spin = 0;
+    g_settings.update_check = 0;
+#endif
     const char* fv = getenv("SR_FOV");
     if (fv && atoi(fv) >= FOV_MIN && atoi(fv) <= FOV_MAX) g_settings.fov = atoi(fv);
     apply();
@@ -228,7 +259,11 @@ int settings_super_flight(void) {
     return g_settings.super_flight && g_ring_cap != 100 && !ppc_detclock();
 }
 int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !ppc_detclock(); }
+#ifdef SR_PS5
+int settings_auto_spin(void) { return 0; }  /* SRR-PS5 leaves Auto spin out (the user, 2026-11-23) */
+#else
 int settings_auto_spin(void) { return g_settings.auto_spin && g_ring_cap != 100; }  /* part of Riders Plus */
+#endif  /* part of Riders Plus */
 
 void settings_set_window_aspect(float aspect) {
     if (!(aspect > 0.1f) || fabsf(aspect - g_window_aspect) < 0.001f) return;
@@ -256,5 +291,8 @@ void settings_apply(void) {
             g_settings.char_light, g_settings.pc_fps, g_settings.pad_background, g_settings.sharpness, g_settings.update_check,
             g_settings.ring_cap_999, g_settings.auto_spin, g_settings.boost_hold,
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
+#ifdef SR_PS5
+    fprintf(f, "ps5_defaults=1\n");
+#endif
     fclose(f);
 }
