@@ -620,7 +620,7 @@ void tab_controls() {
     note("Cross Circle Square Triangle = A B X Y,  Options = START,  left stick = control stick,  right stick = "
          "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
          "More controllers are players 2 to 4.");
-    note("This menu: press L3 + R3 together, or hold the touchpad. L1 / R1 switch its tabs.");
+    note("This menu: hold the touchpad (press it again to close). L1 / R1 switch its tabs.");
 #elif defined(SR_PHONE)
     heading("Touch screen");
     note("Left half: the control stick (it appears where your thumb lands). Right side: JUMP (A, hold to charge), "
@@ -954,26 +954,24 @@ void fps_counter() {
 #ifdef SR_PS5
 extern "C" int ps5_title_tip(int menu_opened);  /* platform/ps5/ps5_tip.c */
 static bool g_tip;                   /* the title-screen tip is shown */
-/* the title-screen tip, as FRR-PS5's: a blue pill near the bottom with the L3 / R3 buttons and what they open */
+/* the settings-menu tip, as FRR-PS5's: a blue pill near the bottom with the touchpad and what holding it opens */
 void tip_box() {
     if (!g_tip || g_open) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    const char* text = "Settings menu   (or hold the touchpad)";
+    const char* text = "Hold the touchpad: settings menu";
     const float fs = ImGui::GetFontSize();
     ImVec2 ts = ImGui::CalcTextSize(text);
-    const float badge_w = 40, badge_h = fs + 8, h = badge_h + 18;
-    const float w = 18 + 2 * (badge_w + 8) + 6 + ts.x + 24;
+    const char* badge = "TOUCHPAD";
+    const float badge_w = ImGui::CalcTextSize(badge).x + 20, badge_h = fs + 8, h = badge_h + 18;
+    const float w = 18 + badge_w + 8 + 6 + ts.x + 24;
     const float x0 = (OVERLAY_W - w) * 0.5f, y0 = OVERLAY_H - h - 36;
     dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(14, 74, 174, 235), h * 0.5f);
     dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(120, 170, 255, 230), h * 0.5f, 0, 2.0f);
     float x = x0 + 18;
     const float by = y0 + (h - badge_h) * 0.5f;
-    for (const char* stick : {"L3", "R3"}) {
-        dl->AddRectFilled(ImVec2(x, by), ImVec2(x + badge_w, by + badge_h), IM_COL32(10, 31, 77, 255), 8.0f);
-        ImVec2 sw = ImGui::CalcTextSize(stick);
-        dl->AddText(ImVec2(x + (badge_w - sw.x) * 0.5f, by + 4), IM_COL32(255, 210, 46, 255), stick);
-        x += badge_w + 8;
-    }
+    dl->AddRectFilled(ImVec2(x, by), ImVec2(x + badge_w, by + badge_h), IM_COL32(10, 31, 77, 255), 8.0f);
+    dl->AddText(ImVec2(x + 10, by + 4), IM_COL32(255, 210, 46, 255), badge);
+    x += badge_w + 8;
     dl->AddText(ImVec2(x + 6, y0 + (h - ts.y) * 0.5f), IM_COL32(255, 255, 255, 255), text);
 }
 #endif
