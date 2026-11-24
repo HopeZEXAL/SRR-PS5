@@ -400,6 +400,22 @@ void platform_sleep_ns(uint64_t ns) {
 #endif
 }
 
+#ifdef SR_PS5
+/* PS5: clock_gettime is a system call, about 900 ns (FRR-PS5 measured it), and this is called thousands of times a
+ * frame (draw timing): races ran at 17-20 fps with 40-50 ms/frame of draw processing (build 4). The time-stamp
+ * counter instead (invariant on the PS5's Zen 2), scaled to ns, as FRR-PS5's ps5/compat/ps5_fast_clock.c. */
+uint64_t sceKernelReadTsc(void);
+uint64_t sceKernelGetTscFrequency(void);
+uint64_t platform_now_ns(void) {
+    static uint64_t freq, base;
+    if (!freq) {
+        base = sceKernelReadTsc();
+        freq = sceKernelGetTscFrequency();
+        if (freq < 1000000) freq = 1000000000ull;  /* not expected; keeps the clock moving */
+    }
+    return (uint64_t)(((unsigned __int128)(sceKernelReadTsc() - base) * 1000000000ull) / freq);
+}
+#else
 uint64_t platform_now_ns(void) {
 #ifdef _WIN32
     static LARGE_INTEGER freq;
@@ -413,6 +429,7 @@ uint64_t platform_now_ns(void) {
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 #endif
 }
+#endif
 
 void platform_local_time(int* year, int* month, int* day, int* hour, int* minute, int* second) {
     time_t t = time(NULL);

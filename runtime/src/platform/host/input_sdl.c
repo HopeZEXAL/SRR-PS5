@@ -314,6 +314,10 @@ void input_pump(void) {
             {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, OV_TAB_R}};
         for (size_t i = 0; i < sizeof om / sizeof om[0]; i++)
             if (SDL_GameControllerGetButton(g_ctl[0], om[i].b)) ov |= om[i].m;
+#ifdef SR_PS5
+        /* PS5: the system keeps the Create button (Back) for itself; the touchpad click opens the menu */
+        if (SDL_GameControllerGetButton(g_ctl[0], SDL_CONTROLLER_BUTTON_TOUCHPAD)) ov |= OV_MENU;
+#endif
     }
     /* the game's own L / R as the player mapped them (a controller's triggers, the keyboard's U / O by default)
      * switch tabs too, like L / R / ZL / ZR on the Switch */
