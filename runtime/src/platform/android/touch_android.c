@@ -184,10 +184,6 @@ void touch_set_overlay_rect(float x0, float y0, float x1, float y1) {
 }
 
 void touch_event(const SDL_Event* e, int win_w, int win_h) {
-#ifdef SR_PS5  /* no touch screen on the PS5 (SRR-PS5): the phones' touch controls are left out */
-    (void)e; (void)win_w; (void)win_h;
-    return;
-#endif
     if (win_w <= 0 || win_h <= 0) return;
     layout(win_w, win_h);
     if (e->type == SDL_CONTROLLERBUTTONDOWN || (e->type == SDL_CONTROLLERAXISMOTION && abs(e->caxis.value) > 16000)) {
@@ -249,10 +245,6 @@ void touch_event(const SDL_Event* e, int win_w, int win_h) {
 }
 
 void touch_apply(GcPad* p) {
-#ifdef SR_PS5
-    (void)p;
-    return;
-#endif
     if (!g_w) return;
     unsigned pressed = g_pressed;
     if (platform_now_ns() < g_start_until) pressed |= 1u << C_PAUSE;
@@ -270,10 +262,6 @@ void touch_apply(GcPad* p) {
 }
 
 int touch_shapes(TouchShape* out, int max, int win_w, int win_h) {
-#ifdef SR_PS5
-    (void)out; (void)max; (void)win_w; (void)win_h;
-    return 0;
-#endif
     if (win_w <= 0 || win_h <= 0 || max < C_COUNT + 2) return 0;
     layout(win_w, win_h);
     int n = 0;

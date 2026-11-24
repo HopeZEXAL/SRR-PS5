@@ -40,8 +40,10 @@
 #include "overlay.h"
 #include "runtime.h"
 #include "settings.h"
+#ifndef SR_PS5  /* SRR-PS5: no phone parts (touch controls, app background, Back key, orientation) */
 #include "touch_android.h"
 #include "touch_icons.h"     /* generated: tools/embed_icons.py (android/touch_icons) */
+#endif
 
 void input_init(void);
 void input_pump(void);
@@ -1104,7 +1106,9 @@ static void device_setup(void) {
     g_sm_qvs = shader(k_vk_quad_vert_spv, sizeof k_vk_quad_vert_spv);
     g_sm_tex = shader(k_vk_tex_frag_spv, sizeof k_vk_tex_frag_spv);
     g_sm_fill = shader(k_vk_fill_frag_spv, sizeof k_vk_fill_frag_spv);
+#ifndef SR_PS5
     g_sm_touch = shader(k_vk_touch_frag_spv, sizeof k_vk_touch_frag_spv);
+#endif
     g_sm_bright = shader(k_vk_bright_frag_spv, sizeof k_vk_bright_frag_spv);
     g_sm_blur = shader(k_vk_blur_frag_spv, sizeof k_vk_blur_frag_spv);
     g_sm_grade = shader(k_vk_grade_frag_spv, sizeof k_vk_grade_frag_spv);
@@ -1274,7 +1278,9 @@ static void device_setup(void) {
                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
     image_make(&g_ov, OVERLAY_W, OVERLAY_H, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
     image_make(&g_dummy, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
+#ifndef SR_PS5
     image_make(&g_icons, TOUCH_ATLAS_W, TOUCH_ATLAS_H, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
+#endif
 
     /* first commands: the dummy white, a transparent overlay, the EFB black with depth at the far plane */
     g_cmd = g_cb[0];
@@ -1285,12 +1291,14 @@ static void device_setup(void) {
     VkBufferImageCopy r = {0, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {1, 1, 1}};
     vkCmdCopyBufferToImage(g_cmd, g_sbuf[0], g_dummy.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
     to_layout(&g_dummy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+#ifndef SR_PS5
     /* the touch controls' pictures, once */
     memcpy(g_smap[0] + OFF_STAGE, k_touch_atlas, sizeof k_touch_atlas);
     to_layout(&g_icons, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkBufferImageCopy ir = {OFF_STAGE, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {TOUCH_ATLAS_W, TOUCH_ATLAS_H, 1}};
     vkCmdCopyBufferToImage(g_cmd, g_sbuf[0], g_icons.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &ir);
     to_layout(&g_icons, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+#endif
     VkImageSubresourceRange cr = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     to_layout(&g_ov, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkClearColorValue clear0 = {{0, 0, 0, 0}};
@@ -1802,13 +1810,18 @@ static void draw_overlay_and_touch(void) {
     float W = (float)g_ext.width, H = (float)g_ext.height;
     float ov[4];
     picture_rect(16.0f / 9.0f, ov);  /* the menu keeps its own 16:9 shape */
+#ifdef SR_PS5
+    const int nt = 0;
+#else
     touch_set_overlay_rect(ov[0], ov[1], ov[2], ov[3]);
     TouchShape ts[16];
     int nt = touch_shapes(ts, 16, (int)W, (int)H);
+#endif
     if (!(img && g_ov_box[0] < g_ov_box[2]) && !nt) return;
     barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     target_begin(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, 0);
     if (img && g_ov_box[0] < g_ov_box[2]) quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
+#ifndef SR_PS5
     for (int i = 0; i < nt; i++) {
         float px[4] = {ts[i].cx - ts[i].r, ts[i].cy - ts[i].r, ts[i].cx + ts[i].r, ts[i].cy + ts[i].r};
         if (ts[i].image >= 0 && ts[i].image < TOUCH_ICONS) {  /* a picture: premultiplied, faded by its opacity */
@@ -1822,6 +1835,7 @@ static void draw_overlay_and_touch(void) {
         float shape[4] = {(float)ts[i].kind, (float)ts[i].icon, (float)ts[i].pressed, 1.0f};
         quad(Q_TOUCH, TGT_SWAP, 15, NULL, NULL, W, H, px, NULL, col, shape);
     }
+#endif
     rendering_end();
 }
 
@@ -2512,6 +2526,15 @@ static void ios_wait_in_background(int w, int h) {
 }
 #endif
 
+#ifdef SR_PS5
+/* PS5: no app background, phone Back key, window or touch events; SDL's events, then the controllers */
+static void pump(void) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e))
+        if (e.type == SDL_QUIT) g_quit = 1;
+    input_pump();
+}
+#else
 static void pump(void) {
     SDL_Event e;
     int w = (int)g_ext.width, h = (int)g_ext.height;
@@ -2544,6 +2567,7 @@ static void pump(void) {
     }
     input_pump();
 }
+#endif
 
 #ifdef SR_IOS
 void ios_attach_window(SDL_Window* win);
@@ -2552,8 +2576,10 @@ void ios_attach_window(SDL_Window* win);
 static int render_thread(void* arg) {
     (void)arg;
     rt_thread_pin(1);
+#ifndef SR_PS5
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
 #ifdef SR_IOS
     SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");  /* edge swipes need a second swipe to leave the game */
 #endif
