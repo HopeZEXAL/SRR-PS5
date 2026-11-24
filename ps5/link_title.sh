@@ -77,6 +77,15 @@ mesa=${PS5_MESA:-$vk/../PS5_Mesa}  # the Mesa fork RADV was built from (PS5_Vulk
 [[ -f $root/build/ext/volk/LICENSE.md ]] && cp "$root/build/ext/volk/LICENSE.md" "$L/volk.txt" || true
 [[ -f $root/build/ext/imgui-1.92.9b/LICENSE.txt ]] && cp "$root/build/ext/imgui-1.92.9b/LICENSE.txt" "$L/imgui.txt" || true
 cp "$(dirname -- "$param")/README.txt" "$app/" 2>/dev/null || true
+# menu fonts (DejaVu Sans, free licence); SRR_FONTS points at another folder holding them
+fonts=${SRR_FONTS:-/usr/share/fonts/truetype/dejavu}
+if [[ -f $fonts/DejaVuSans.ttf && -f $fonts/DejaVuSans-Bold.ttf ]]; then
+  mkdir -p "$app/fonts" "$L/DejaVu"
+  cp "$fonts/DejaVuSans.ttf" "$fonts/DejaVuSans-Bold.ttf" "$app/fonts/"
+  for f in /usr/share/doc/fonts-dejavu-core/copyright "$fonts/LICENSE"; do [[ -f $f ]] && cp "$f" "$L/DejaVu/" || true; done
+else
+  echo "warning: DejaVu fonts not found in $fonts; the menu falls back to the small built-in font" >&2
+fi
 "$tool" self --inspect --file "$app/eboot.bin" > /dev/null
 touch "$out/title.stamp"
 printf 'title: %s (eboot.bin %s bytes)\n' "$app" "$(stat -c %s "$app/eboot.bin")"

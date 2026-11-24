@@ -12,8 +12,13 @@
 extern "C" {
 #endif
 
+#ifdef SR_PS5  /* SRR-PS5: drawn at the TV's 1080p, so the menu's text is sharp */
+#define OVERLAY_W 1920
+#define OVERLAY_H 1080
+#else
 #define OVERLAY_W 1280
 #define OVERLAY_H 720
+#endif
 
 enum { OV_UP = 1, OV_DOWN = 2, OV_LEFT = 4, OV_RIGHT = 8, OV_ACCEPT = 16, OV_BACK = 32, OV_MENU = 64, OV_TAB_L = 128, OV_TAB_R = 256 };
 

@@ -95,7 +95,11 @@ int SDL_OpenURL(const char* url);
 namespace {
 
 constexpr uint64_t kHoldTicks = 40500000ull / 2;  /* Minus / Back / F1 held this long opens the menu (0.5 s) */
+#ifdef SR_PS5
+constexpr float kFontSize = 27.0f;  /* the 1920x1080 canvas, read from a sofa */
+#else
 constexpr float kFontSize = 19.0f;
+#endif
 
 /* two images: g_front is shown, the other is drawn by the helper thread; each with its content
  * rectangle (x0, y0, x1, y1; empty when x0 >= x1), outside which it is transparent */
@@ -216,6 +220,93 @@ const ImVec4 kGold(1.00f, 0.82f, 0.18f, 1.0f);    /* rings */
 const ImVec4 kNote(0.72f, 0.79f, 0.92f, 1.0f);
 const ImVec4 kWarn(1.00f, 0.42f, 0.32f, 1.0f);    /* Sonic's shoes */
 
+#ifdef SR_PS5
+/* ---- SRR-PS5: the look of teclilla18's launcher (launcher/launcher.cpp: its colours, sidebar, banner,
+ * gold section titles and "< value >" boxes), on a 1920x1080 canvas for a TV ---- */
+ImFont* g_font_bold;  /* DejaVu Sans Bold, or the regular font */
+const ImU32 kLGold = IM_COL32(242, 190, 60, 255);
+const ImVec4 kLGoldV(0.95f, 0.75f, 0.24f, 1.0f);
+const ImVec4 kLText(0.90f, 0.92f, 0.96f, 1.0f);
+const ImVec4 kLDim(0.58f, 0.62f, 0.72f, 1.0f);
+const ImU32 kLBg = IM_COL32(20, 24, 36, 255);
+const ImU32 kLSide = IM_COL32(14, 17, 27, 255);
+const ImU32 kLLine = IM_COL32(48, 56, 82, 255);
+constexpr float kSizeSmall = 22.0f, kSizeTitle = 50.0f, kSizeLogo = 40.0f;
+
+void setup_style() {
+    ImGuiStyle& s = ImGui::GetStyle();
+    ImGui::StyleColorsDark(&s);
+    s.WindowRounding = 0;  /* the launcher's window is square */
+    s.ChildRounding = 0;
+    s.FrameRounding = 5;
+    s.PopupRounding = 8;
+    s.GrabRounding = 5;
+    s.GrabMinSize = 18;
+    s.ScrollbarSize = 14;
+    s.ScrollbarRounding = 5;
+    s.WindowPadding = ImVec2(0, 0);
+    s.FramePadding = ImVec2(16, 9);
+    s.ItemSpacing = ImVec2(14, 12);
+    s.ItemInnerSpacing = ImVec2(12, 8);
+    s.WindowBorderSize = 1;
+    s.FrameBorderSize = 0;
+    s.PopupBorderSize = 1;
+    s.AntiAliasedLinesUseTex = false;  /* the software renderer samples without filtering (menu_raster.cpp) */
+    ImVec4* c = s.Colors;
+    c[ImGuiCol_Text] = kLText;
+    c[ImGuiCol_TextDisabled] = kLDim;
+    c[ImGuiCol_WindowBg] = ImGui::ColorConvertU32ToFloat4(kLBg);  /* opaque: plain stores in menu_raster.cpp */
+    c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_PopupBg] = ImVec4(0.09f, 0.11f, 0.17f, 1.0f);
+    c[ImGuiCol_Border] = ImGui::ColorConvertU32ToFloat4(kLLine);
+    c[ImGuiCol_FrameBg] = ImVec4(0.15f, 0.18f, 0.28f, 1.0f);
+    c[ImGuiCol_FrameBgHovered] = ImVec4(0.20f, 0.24f, 0.36f, 1.0f);
+    c[ImGuiCol_FrameBgActive] = ImVec4(0.24f, 0.28f, 0.42f, 1.0f);
+    c[ImGuiCol_Button] = ImVec4(0.15f, 0.18f, 0.28f, 1.0f);
+    c[ImGuiCol_ButtonHovered] = ImVec4(0.21f, 0.25f, 0.38f, 1.0f);
+    c[ImGuiCol_ButtonActive] = ImVec4(0.26f, 0.30f, 0.45f, 1.0f);
+    c[ImGuiCol_CheckMark] = kLGoldV;
+    c[ImGuiCol_SliderGrab] = kLGoldV;
+    c[ImGuiCol_SliderGrabActive] = ImVec4(1.0f, 0.82f, 0.35f, 1.0f);
+    c[ImGuiCol_Header] = ImVec4(0.18f, 0.21f, 0.32f, 1.0f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.22f, 0.26f, 0.38f, 1.0f);
+    c[ImGuiCol_HeaderActive] = ImVec4(0.26f, 0.30f, 0.44f, 1.0f);
+    c[ImGuiCol_Separator] = ImGui::ColorConvertU32ToFloat4(kLLine);
+    c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ScrollbarGrab] = ImVec4(0.24f, 0.28f, 0.42f, 1.0f);
+    c[ImGuiCol_NavCursor] = kLGoldV;  /* the controller cursor: the launcher's gold */
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.05f, 0.60f);
+}
+
+/* DejaVu Sans, carried in the title's fonts/ folder (ps5/link_title.sh), as FRR-PS5 carries it */
+void setup_fonts() {
+    ImGuiIO& io = ImGui::GetIO();
+    static const char* const dirs[] = {"/data/homebrew/PPSA48221/fonts/", "/app0/fonts/", "/data/srr-ps5/fonts/",
+                                       "/usr/share/fonts/truetype/dejavu/"};
+    for (const char* d : dirs) {
+        char reg[256], bold[256];
+        snprintf(reg, sizeof reg, "%sDejaVuSans.ttf", d);
+        snprintf(bold, sizeof bold, "%sDejaVuSans-Bold.ttf", d);
+        FILE* f = fopen(reg, "rb");
+        if (!f) continue;
+        fclose(f);
+        ImFont* r = io.Fonts->AddFontFromFileTTF(reg, kFontSize);
+        if (!r) continue;
+        g_font_bold = r;
+        if ((f = fopen(bold, "rb"))) {
+            fclose(f);
+            if (ImFont* b = io.Fonts->AddFontFromFileTTF(bold, kFontSize)) g_font_bold = b;
+        }
+        io.FontDefault = r;
+        rt_log("[menu] font: %s (bold %s)", reg, g_font_bold != r ? "yes" : "no");
+        return;
+    }
+    ImFontConfig cfg;
+    cfg.SizePixels = kFontSize;
+    g_font_bold = io.Fonts->AddFontDefault(&cfg);
+    rt_log("[menu] font: Dear ImGui's default (no DejaVu Sans in the title's fonts folder)");
+}
+#else
 void setup_style() {
     ImGuiStyle& s = ImGui::GetStyle();
     ImGui::StyleColorsDark(&s);
@@ -296,6 +387,7 @@ void setup_fonts() {
     io.Fonts->AddFontDefault(&cfg);
     rt_log("[menu] font: Dear ImGui's default");
 }
+#endif
 
 void init() {
     if (g_ready) return;
@@ -314,7 +406,25 @@ void init() {
     g_last_ns = platform_now_ns();
 }
 
-/* ---- widgets: SwitchWakerHD's look ---- */
+/* ---- widgets: SwitchWakerHD's look (PS5: the launcher's) ---- */
+#ifdef SR_PS5
+void heading(const char* text) {  /* the launcher's section title: gold, bold, a line under it */
+    ImGui::Dummy(ImVec2(1, 8));
+    ImGui::PushFont(g_font_bold, kFontSize);
+    ImGui::PushStyleColor(ImGuiCol_Text, kLGoldV);
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y - 4), ImVec2(p.x + ImGui::GetContentRegionAvail().x, p.y - 4), kLLine, 1.5f);
+    ImGui::Dummy(ImVec2(1, 2));
+}
+void note(const char* text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, kLDim);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+}
+#else
 void heading(const char* text) {
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Text, kGold);
@@ -326,6 +436,7 @@ void note(const char* text) {
     ImGui::TextWrapped("%s", text);
     ImGui::PopStyleColor();
 }
+#endif
 void warn(const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
     ImGui::TextWrapped("%s", text);
@@ -347,6 +458,86 @@ bool radio(const char* label, bool active, const char* tip = nullptr) {
     if (tip) help(tip);
     return clicked;
 }
+#ifdef SR_PS5
+/* the launcher's "< value >" box as a whole row for a controller: the name and a short description on the
+ * left, the box on the right; the row is one focusable item. Left / right on the D-pad step the value, Cross
+ * steps it forward. Returns -1, +1 or 0 (what was asked), the caller changes the value. */
+int picker_row(const char* id, const char* label, const char* desc, const char* value, bool enabled = true) {
+    ImGui::PushID(id);
+    const float avail = ImGui::GetContentRegionAvail().x, selw = 430, boxh = 56;
+    const float textw = avail - selw - 48;
+    ImGui::PushFont(nullptr, kSizeSmall);
+    const ImVec2 dsz = desc && *desc ? ImGui::CalcTextSize(desc, nullptr, false, textw) : ImVec2(0, 0);
+    ImGui::PopFont();
+    const float rowh = fmaxf(boxh + 16, 16 + ImGui::GetFontSize() + (dsz.y > 0 ? 6 + dsz.y : 0) + 14);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(!enabled);
+    const bool clicked = ImGui::InvisibleButton("##row", ImVec2(avail, rowh), ImGuiButtonFlags_EnableNav);
+    ImGui::EndDisabled();
+    const bool focused = enabled && ImGui::IsItemFocused();
+    int step = 0;
+    if (enabled) {
+        if (clicked) step = 1;
+        if (focused && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) step = -1;
+        if (focused && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) step = 1;
+    }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (focused) {
+        dl->AddRectFilled(p, ImVec2(p.x + avail, p.y + rowh), IM_COL32(28, 33, 50, 255), 6);
+        dl->AddRectFilled(p, ImVec2(p.x + 5, p.y + rowh), kLGold, 2);
+    }
+    const ImU32 text = enabled ? IM_COL32(235, 238, 245, 255) : IM_COL32(110, 116, 132, 255);
+    dl->AddText(ImVec2(p.x + 20, p.y + 14), text, label);
+    if (dsz.y > 0) {
+        ImGui::PushFont(nullptr, kSizeSmall);
+        dl->AddText(nullptr, 0, ImVec2(p.x + 20, p.y + 14 + ImGui::GetFontSize() * 0 + kFontSize + 6),
+                    enabled ? ImGui::GetColorU32(kLDim) : IM_COL32(90, 96, 112, 255), desc, nullptr, textw);
+        ImGui::PopFont();
+    }
+    const ImVec2 b(p.x + avail - selw - 12, p.y + (rowh - boxh) / 2);
+    dl->AddRectFilled(b, ImVec2(b.x + selw, b.y + boxh), focused ? IM_COL32(44, 52, 80, 255) : IM_COL32(36, 43, 66, 255), 5);
+    const ImU32 arrows = !enabled ? IM_COL32(90, 96, 112, 255) : focused ? kLGold : IM_COL32(170, 178, 200, 255);
+    const float ty = b.y + (boxh - ImGui::GetFontSize()) / 2;
+    dl->AddText(ImVec2(b.x + 20, ty), arrows, "<");
+    dl->AddText(ImVec2(b.x + selw - 20 - ImGui::CalcTextSize(">").x, ty), arrows, ">");
+    ImGui::PushFont(g_font_bold, kFontSize);
+    const ImVec2 vs = ImGui::CalcTextSize(value);
+    dl->AddText(ImVec2(b.x + (selw - vs.x) / 2, b.y + (boxh - vs.y) / 2), enabled ? IM_COL32(255, 255, 255, 255) : IM_COL32(110, 116, 132, 255), value);
+    ImGui::PopFont();
+    ImGui::PopID();
+    return step;
+}
+/* a row choosing one of n named values; returns true when *idx changed (wraps around) */
+bool choice_row(const char* id, const char* label, const char* desc, int* idx, const char* const* items, int n,
+                bool enabled = true) {
+    int st = picker_row(id, label, desc, items[*idx < 0 || *idx >= n ? 0 : *idx], enabled);
+    if (!st) return false;
+    *idx = ((*idx < 0 ? 0 : *idx) + st + n) % n;
+    return true;
+}
+/* a row stepping a number from lo to hi; fmt gets the value (off_name for lo, when given) */
+bool number_row(const char* id, const char* label, const char* desc, int* v, int lo, int hi, int step, const char* fmt,
+                const char* off_name = nullptr) {
+    char text[64];
+    if (off_name && *v == lo) snprintf(text, sizeof text, "%s", off_name);
+    else snprintf(text, sizeof text, fmt, *v);
+    int st = picker_row(id, label, desc, text);
+    if (!st) return false;
+    int n = *v + st * step;
+    if (st > 0 && *v >= hi && ImGui::IsItemActivated()) n = lo;  /* Cross past the end: back to the start */
+    n = n < lo ? lo : n > hi ? hi : n;
+    if (n == *v) return false;
+    *v = n;
+    return true;
+}
+bool check(const char* label, int* value, const char* tip = nullptr) {
+    static const char* const off_on[2] = {"Off", "On"};
+    int i = *value != 0;
+    if (!choice_row(label, label, tip, &i, off_on, 2)) return false;
+    *value = i;
+    return true;
+}
+#else
 bool check(const char* label, int* value, const char* tip = nullptr) {
     bool v = *value != 0;
     bool changed = ImGui::Checkbox(label, &v);
@@ -354,6 +545,7 @@ bool check(const char* label, int* value, const char* tip = nullptr) {
     if (changed) *value = v;
     return changed;
 }
+#endif
 
 void close_menu() {
     g_open = false;
@@ -569,6 +761,89 @@ static void pc_frame_rate() {
 }
 #endif
 
+#ifdef SR_PS5
+void ps5_page_display() {
+    heading("Screen");
+    {
+        static const char* const names[2] = {"4:3 (original)", "Fit to screen"};
+        int i = g_settings.screen == SCREEN_FIT;
+        if (choice_row("screen", "Shape", i ? "The cameras see as wide as your TV, drawn wider, not stretched. The HUD moves to the edges."
+                                             : "The original 4:3 picture with black bars at the sides.",
+                       &i, names, 2)) {
+            g_settings.screen = i ? SCREEN_FIT : SCREEN_4_3;
+            settings_apply();
+        }
+    }
+    if (settings_wide_k_fixed()) note("Online: the picture's shape is fixed for this session so every player's game matches.");
+    if (number_row("fov", "Field of view", "How much the cameras see; 100% is the game's own view.", &g_settings.fov,
+                   FOV_MIN, FOV_MAX, 5, "%d%%"))
+        settings_apply();
+    {
+        static const char* const names[4] = {"1x  (640x528)", "2x  (1280x1056)", "3x  (1920x1584)", "4x  (2560x2112)"};
+        int i = g_settings.pc_scale - 1;
+        if (choice_row("scale", "Resolution", "The size the game is drawn at. Above your TV's size it is shrunk to fit: "
+                                              "sharper, with smoother edges. 4x is the sharpest.",
+                       &i, names, 4)) {
+            g_settings.pc_scale = i + 1;
+            settings_apply();
+        }
+    }
+    heading("Picture");
+    if (number_row("sharp", "Sharpness (AMD FSR 1)", "Sharpens the final picture. Best left off at 3x and 4x.",
+                   &g_settings.sharpness, 0, 100, 25, "%d%%", "Off"))
+        settings_apply();
+    if (number_row("bloom", "Bloom", "A soft glow around bright parts of the picture. The HUD does not glow.", &g_settings.bloom,
+                   0, 100, 25, "%d%%", "Off"))
+        settings_apply();
+    {
+        struct Preset { const char* name; int bright, contrast, sat, warm; };
+        static const Preset presets[] = {{"Original", 0, 100, 100, 0}, {"Vivid", 0, 118, 160, 0}, {"Warm", 8, 110, 120, 45},
+                                         {"Cool", 0, 112, 110, -45}};
+        static const char* const names[5] = {"Original", "Vivid", "Warm", "Cool", "Your own"};
+        int i = 4;
+        for (int k = 0; k < 4; k++)
+            if (g_settings.grade_bright == presets[k].bright && g_settings.grade_contrast == presets[k].contrast &&
+                g_settings.grade_sat == presets[k].sat && g_settings.grade_warm == presets[k].warm)
+                i = k;
+        int was = i;
+        if (choice_row("grade", "Colour", "The game's own colours, or a stronger look. The four rows below fine-tune it.", &i,
+                       names, 4 + (was == 4))) {
+            if (i < 4) {
+                g_settings.grade_bright = presets[i].bright, g_settings.grade_contrast = presets[i].contrast;
+                g_settings.grade_sat = presets[i].sat, g_settings.grade_warm = presets[i].warm;
+                settings_apply();
+            }
+        }
+    }
+    if (number_row("gbright", "Brightness", nullptr, &g_settings.grade_bright, -50, 50, 5, "%+d")) settings_apply();
+    if (number_row("gcontrast", "Contrast", nullptr, &g_settings.grade_contrast, 50, 150, 5, "%d%%")) settings_apply();
+    if (number_row("gsat", "Saturation", "0% is black and white.", &g_settings.grade_sat, 0, 200, 10, "%d%%")) settings_apply();
+    if (number_row("gwarm", "Warmth", "Bluer or redder.", &g_settings.grade_warm, -50, 50, 5, "%+d")) settings_apply();
+}
+
+void ps5_page_performance() {
+    heading("Frame rate");
+    {
+        static const char* const names[3] = {"Auto", "60 fps", "30 fps"};
+        static const int modes[3] = {FR_AUTO, FR_60, FR_30};
+        static const char* const tips[3] = {
+            "60 fps while the PS5 keeps up; in a scene too busy for that, a steady 30 fps, then 60 again.",
+            "60 fps; when a frame is late it is left out, so races keep their real speed.",
+            "Sonic Riders' own 30 fps mode: a steady 30 fps at full speed."};
+        int i = 0;
+        for (int k = 0; k < 3; k++)
+            if (g_settings.framerate == modes[k]) i = k;
+        if (choice_row("fr", "Frame rate", tips[i], &i, names, 3)) {
+            g_settings.framerate = modes[i];
+            settings_apply();
+        }
+    }
+    heading("Frame counter");
+    if (check("Show the frame rate", &g_settings.show_fps, "Frames drawn per second, in the top left corner."))
+        settings_apply();
+}
+#endif
+
 void tab_performance() {
     heading("Frame rate");
 #if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
@@ -729,15 +1004,31 @@ void tab_cheats() {
 void tab_mods() {
     heading("Installed mods");
     int n = mods_count();
+#ifdef SR_PS5
+    if (!n) note("No mods installed. Put each mod in its own folder in /data/srr-ps5/mods/ and start the game again.");
+#else
     if (!n) note("No mods installed. See docs/MODDING.md for how to add them.");
+#endif
     for (int i = 0; i < n; i++) {
         bool on = mods_enabled(i) != 0;
         char label[128];
         snprintf(label, sizeof label, "%s##mod%d", mods_title(i), i);
+#ifdef SR_PS5
+        static const char* const off_on[2] = {"Off", "On"};
+        int v = on;
+        ImGui::PushID(i);
+        bool changed = choice_row("mod", mods_title(i), nullptr, &v, off_on, 2);
+        ImGui::PopID();
+        if (changed) {
+            mods_set_enabled(i, v != 0);
+            g_mods_changed = true;
+        }
+#else
         if (ImGui::Checkbox(label, &on)) {
             mods_set_enabled(i, on);
             g_mods_changed = true;
         }
+#endif
     }
     if (g_mods_changed) warn("Restart the game to apply the changes.");
     else if (n) note("Mods load in this order (mods/mods.ini).");
@@ -797,6 +1088,14 @@ void tab_about() {
     }
 #endif
     note("A fan-made native port built from your own disc. Not affiliated with SEGA or Nintendo.");
+#ifdef SR_PS5
+    heading("SRR-PS5");
+    ImGui::TextWrapped("PlayStation 5 port by HopeZEXAL, made with AI (Claude), directed and tested by HopeZEXAL.");
+    ImGui::TextWrapped("Built on sonic-riders-recomp by teclilla18 (MPL-2.0).");
+    note("Also thanks to: PS5_Vulkan and Mesa RADV (mihawk-99), the ps5-payload-dev SDK and SDL port, "
+         "volk and Dear ImGui. Their licences are in the licences folder of this title.");
+    note("Your saves, settings, logs and mods are in /data/srr-ps5/.");
+#endif
     heading("Bug reports");
     if (ImGui::Button("Save screenshot")) {
         close_menu();
@@ -882,7 +1181,209 @@ void quit_row() {
 #endif
 }
 
+#ifdef SR_PS5
+/* a DualSense face button for the hints: a dark disc with the symbol drawn in lines (0 cross, 1 circle,
+ * 2 square, 3 triangle) */
+void ps_glyph(ImDrawList* dl, ImVec2 c, float r, int shape) {
+    dl->AddCircleFilled(c, r, IM_COL32(36, 43, 66, 255), 32);
+    dl->AddCircle(c, r, kLLine, 32, 1.5f);
+    const ImU32 ink = IM_COL32(225, 230, 240, 255);
+    const float k = r * 0.48f, t = 2.6f;
+    switch (shape) {
+    case 0:
+        dl->AddLine(ImVec2(c.x - k, c.y - k), ImVec2(c.x + k, c.y + k), ink, t);
+        dl->AddLine(ImVec2(c.x - k, c.y + k), ImVec2(c.x + k, c.y - k), ink, t);
+        break;
+    case 1: dl->AddCircle(c, k * 1.05f, ink, 24, t); break;
+    case 2: dl->AddRect(ImVec2(c.x - k, c.y - k), ImVec2(c.x + k, c.y + k), ink, 0, 0, t); break;
+    default:
+        dl->AddTriangle(ImVec2(c.x, c.y - k * 1.1f), ImVec2(c.x - k * 1.15f, c.y + k * 0.8f), ImVec2(c.x + k * 1.15f, c.y + k * 0.8f), ink, t);
+        break;
+    }
+}
+/* a shoulder button for the hints: a small rounded box with its name in gold */
+float shoulder_glyph(ImDrawList* dl, ImVec2 at, float h, const char* name) {
+    ImGui::PushFont(g_font_bold, kSizeSmall);
+    ImVec2 ts = ImGui::CalcTextSize(name);
+    float w = ts.x + 18;
+    dl->AddRectFilled(at, ImVec2(at.x + w, at.y + h), IM_COL32(36, 43, 66, 255), 6);
+    dl->AddRect(at, ImVec2(at.x + w, at.y + h), kLLine, 6, 0, 1.5f);
+    dl->AddText(ImVec2(at.x + (w - ts.x) / 2, at.y + (h - ts.y) / 2), kLGold, name);
+    ImGui::PopFont();
+    return w;
+}
+
+struct Page {
+    const char* name;
+    const char* about;  /* under the page's title in the banner */
+    void (*draw)();
+};
+void tab_display();
+void tab_performance();
+void tab_controls();
+void tab_gameplay();
+void tab_cheats();
+void tab_mods();
+void tab_about();
+void ps5_page_display();
+void ps5_page_performance();
+const Page kPages[] = {{"Display", "Screen, resolution and picture", ps5_page_display},
+                       {"Performance", "Frame rate and frame counter", ps5_page_performance},
+                       {"Controls", "Your DualSense and the game's buttons", tab_controls},
+                       {"Gameplay", "Unlocks and Riders Plus", tab_gameplay},
+                       {"Cheats", "For fun, off by default", tab_cheats},
+                       {"Mods", "Texture packs and other mods", tab_mods},
+                       {"About", "This port and who made it", tab_about}};
+constexpr int kNumPages = (int)(sizeof kPages / sizeof kPages[0]);
+
+/* the settings window in the launcher's layout: the sidebar (logo, pages), the banner (the page's title over
+ * a blue gradient, a gold line under it), the page, and a bottom bar with the buttons and Close / Quit Game */
+void ps5_window() {
+    const float W = 1640, H = 940, side = 330, banner = 170, bar = 84, pad = 40;
+    ImGui::SetNextWindowPos(ImVec2(OVERLAY_W * 0.5f, OVERLAY_H * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(W, H), ImGuiCond_Always);
+    if (g_just_opened) {
+        ImGui::SetNextWindowFocus();
+        g_just_opened = false;
+    }
+    const ImGuiWindowFlags fl = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                ImGuiWindowFlags_NoScrollWithMouse;
+    if (!ImGui::Begin("Sonic Riders settings", nullptr, fl)) {
+        ImGui::End();
+        return;
+    }
+    if (g_select_tab >= 0 && g_select_tab < kNumPages) g_tab = g_select_tab;
+    g_select_tab = -1;
+    if (g_tab < 0 || g_tab >= kNumPages) g_tab = 0;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 o = ImGui::GetWindowPos();
+    const float round = ImGui::GetStyle().WindowRounding;
+
+    /* sidebar: the logo, then the pages (gold bar and gold name on the one shown) */
+    dl->AddRectFilled(o, ImVec2(o.x + side, o.y + H), kLSide, round, ImDrawFlags_RoundCornersLeft);
+    dl->AddLine(ImVec2(o.x + side, o.y), ImVec2(o.x + side, o.y + H), kLLine);
+    dl->AddText(ImVec2(o.x + 40, o.y + 42), ImGui::GetColorU32(kLDim), "Sonic");
+    ImGui::PushFont(g_font_bold, kSizeLogo);
+    dl->AddText(ImVec2(o.x + 40, o.y + 72), kLGold, "RIDERS");
+    ImGui::PopFont();
+    ImGui::PushFont(g_font_bold, kSizeSmall);
+    dl->AddText(ImVec2(o.x + 40, o.y + 124), IM_COL32(140, 173, 242, 255), "PlayStation 5");
+    ImGui::PopFont();
+    float y = o.y + 196;
+    const float row = 62;
+    for (int i = 0; i < kNumPages; i++) {
+        bool sel = g_tab == i;
+        if (sel) {
+            dl->AddRectFilled(ImVec2(o.x, y), ImVec2(o.x + side, y + row), IM_COL32(28, 33, 50, 255));
+            dl->AddRectFilled(ImVec2(o.x, y), ImVec2(o.x + 6, y + row), kLGold);
+        }
+        if (sel) ImGui::PushFont(g_font_bold, kFontSize);
+        dl->AddText(ImVec2(o.x + 44, y + (row - ImGui::GetFontSize()) / 2), sel ? kLGold : IM_COL32(215, 220, 232, 255), kPages[i].name);
+        if (sel) ImGui::PopFont();
+        y += row;
+    }
+    /* L1 / R1 under the pages */
+    {
+        ImVec2 at(o.x + 44, y + 22);
+        at.x += shoulder_glyph(dl, at, 34, "L1") + 8;
+        at.x += shoulder_glyph(dl, at, 34, "R1") + 14;
+        ImGui::PushFont(nullptr, kSizeSmall);
+        dl->AddText(ImVec2(at.x, at.y + (34 - ImGui::GetFontSize()) / 2), ImGui::GetColorU32(kLDim), "Pages");
+        ImGui::PopFont();
+    }
+
+    /* banner: a blue gradient, darker on the left under the title, and the gold line */
+    const float bx = o.x + side + 1, bw = W - side - 1;
+    dl->AddRectFilledMultiColor(ImVec2(bx, o.y), ImVec2(o.x + W - round, o.y + banner), IM_COL32(24, 58, 140, 255),
+                                IM_COL32(40, 120, 220, 255), IM_COL32(20, 40, 100, 255), IM_COL32(12, 22, 60, 255));
+    dl->AddRectFilled(ImVec2(o.x + W - round, o.y), ImVec2(o.x + W, o.y + banner), IM_COL32(40, 120, 220, 255), round,
+                      ImDrawFlags_RoundCornersTopRight);
+    dl->AddRectFilledMultiColor(ImVec2(bx, o.y), ImVec2(bx + bw * 0.62f, o.y + banner), IM_COL32(10, 12, 20, 235),
+                                IM_COL32(10, 12, 20, 0), IM_COL32(10, 12, 20, 0), IM_COL32(10, 12, 20, 235));
+    dl->AddLine(ImVec2(bx, o.y + banner), ImVec2(o.x + W, o.y + banner), kLGold, 3);
+    ImGui::PushFont(g_font_bold, kSizeTitle);
+    dl->AddText(ImVec2(bx + pad, o.y + banner - 108), IM_COL32(255, 255, 255, 255), kPages[g_tab].name);
+    ImGui::PopFont();
+    ImGui::PushFont(nullptr, kSizeSmall);
+    dl->AddText(ImVec2(bx + pad, o.y + banner - 46), kLGold, kPages[g_tab].about);
+    ImGui::PopFont();
+
+    /* the page */
+    ImGui::SetCursorScreenPos(ImVec2(bx + pad, o.y + banner + 22));
+    ImGui::BeginChild("page", ImVec2(bw - 2 * pad + 18, H - banner - bar - 30), ImGuiChildFlags_NavFlattened);
+    ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x - 24);
+    kPages[g_tab].draw();
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy(ImVec2(1, 10));
+    ImGui::EndChild();
+
+    /* bottom bar: what the buttons do, then Close and Quit Game */
+    const float by = o.y + H - bar;
+    dl->AddLine(ImVec2(bx, by), ImVec2(o.x + W, by), kLLine);
+    {
+        float x = bx + pad, cy = by + bar / 2;
+        const struct {
+            int shape;
+            const char* what;
+        } hints[] = {{0, "Choose"}, {1, "Back"}};
+        for (const auto& h : hints) {
+            ps_glyph(dl, ImVec2(x + 17, cy), 17, h.shape);
+            x += 44;
+            dl->AddText(ImVec2(x, cy - ImGui::GetFontSize() / 2), ImGui::GetColorU32(kLText), h.what);
+            x += ImGui::CalcTextSize(h.what).x + 34;
+        }
+        ImGui::PushFont(nullptr, kSizeSmall);
+        const char* tp = "Touchpad: close";
+        dl->AddText(ImVec2(x, cy - ImGui::GetFontSize() / 2), ImGui::GetColorU32(kLDim), tp);
+        ImGui::PopFont();
+    }
+    const ImVec2 bsz(180, 52);
+    ImGui::SetCursorScreenPos(ImVec2(o.x + W - pad - 2 * bsz.x - 14, by + (bar - bsz.y) / 2));
+    ImGui::PushFont(g_font_bold, kFontSize);
+    if (ImGui::Button("Quit Game", bsz)) {
+        g_quit_popup = true;
+        ImGui::OpenPopup("Quit Sonic Riders?");
+    }
+    g_quit_id = ImGui::GetItemID();
+    ImGui::SameLine(0, 14);
+    /* Close is the main button: the launcher's gold (its PLAY) */
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.92f, 0.72f, 0.24f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.80f, 0.32f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.85f, 0.65f, 0.18f, 1));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.10f, 0.10f, 0.14f, 1));
+    if (ImGui::Button("Close", bsz)) close_menu();
+    g_close_id = ImGui::GetItemID();
+    ImGui::PopStyleColor(4);
+    ImGui::PopFont();
+    ImGui::SetNextWindowPos(ImVec2(OVERLAY_W * 0.5f, OVERLAY_H * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(36, 30));
+    if (ImGui::BeginPopupModal("Quit Sonic Riders?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+        note("Progress since your last save in the game is lost.");
+        ImGui::Spacing();
+        if (ImGui::Button("Cancel", ImVec2(200, 52)) || !g_quit_popup) {
+            g_quit_popup = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SetItemDefaultFocus();  /* Cross straight away cancels */
+        ImGui::SameLine(0, 14);
+        if (ImGui::Button("Quit", ImVec2(200, 52))) {
+            g_quit_popup = false;
+            ImGui::CloseCurrentPopup();
+            close_menu();
+            g_quit_request = 1;
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
+    ImGui::End();
+}
+#endif
+
 void settings_window() {
+#ifdef SR_PS5
+    ps5_window();
+    return;
+#endif
     const ImVec2 size(fminf(980.0f, OVERLAY_W * 0.94f), fminf(620.0f, OVERLAY_H * 0.90f));
     ImGui::SetNextWindowPos(ImVec2(OVERLAY_W * 0.5f, OVERLAY_H * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
@@ -1252,8 +1753,13 @@ int overlay_input(unsigned held) {
         }
     }
     if (!g_quit_popup) {
+#ifdef SR_PS5
+        if (pressed & OV_TAB_L) g_select_tab = (g_tab + kNumPages - 1) % kNumPages;
+        if (pressed & OV_TAB_R) g_select_tab = (g_tab + 1) % kNumPages;
+#else
         if (pressed & OV_TAB_L) g_select_tab = (g_tab + 6) % 7;
         if (pressed & OV_TAB_R) g_select_tab = (g_tab + 1) % 7;
+#endif
     }
     feed(ImGuiKey_GamepadDpadUp, held, changed, OV_UP);
     feed(ImGuiKey_GamepadDpadDown, held, changed, OV_DOWN);
