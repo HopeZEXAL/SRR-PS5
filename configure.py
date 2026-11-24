@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "tools"))
 from ninja_syntax import Writer  # noqa: E402
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--target", choices=["host", "switch", "android", "ios"], default="host")
+ap.add_argument("--target", choices=["host", "switch", "android", "ios", "ps5"], default="host")
 ap.add_argument("--toolchain", choices=["msvc", "mingw", "linux"],
                 default="linux" if sys.platform.startswith("linux") else "msvc", help="host compiler setup")
 ap.add_argument("--cc", default="", help="C compiler command (host, --toolchain linux), e.g. clang or \"zig cc\"")
@@ -59,6 +59,8 @@ ap.add_argument("--keystore", default="", help="android: local signing key (made
 ap.add_argument("--icon", default="", help="your own program icon (.ico; android and ios also .png) instead of the fan-made icon in "
                 "setup/icon.png. Keep it out of git unless it is your own art")
 ap.add_argument("--android-app", choices=["game", "probe"], default="game", help="android: the game, or the milestone 1 probe APK")
+import ps5_build as _ps5_args  # noqa: E402  (tools/ is on the path: android_build too)
+_ps5_args.add_args(ap)
 args = ap.parse_args()
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -71,6 +73,9 @@ if args.target == "android":
     if args.abi == "both":
         sys.exit("configure: the game is built for one ABI at a time (--abi arm64-v8a or x86_64)")
     atools = android_build.Tools(args)
+if args.target == "ps5":
+    import ps5_build  # noqa: E402
+    ptools = ps5_build.Tools(args, ROOT)
 if args.target == "ios":
     import ios_build  # noqa: E402
     itools = ios_build.Tools(args, ROOT)
@@ -94,6 +99,9 @@ gen_c = [os.path.relpath(p, ROOT).replace("\\", "/") for p in gen_c] + [GEN + "/
 rt_c = sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, "runtime/src/*.c")))
 rt_cpp = sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, "runtime/src/*.cpp")))
 plats = ["runtime/src/platform/%s" % args.target]
+if args.target == "ps5":
+    # SRR-PS5: the Android/iOS combination (SDL 2 host layer + the Vulkan renderer) plus the PS5 display glue
+    plats = ["runtime/src/platform/host", "runtime/src/platform/android", "runtime/src/platform/ps5"]
 if args.target in ("android", "ios"):
     # the desktop's SDL2 layer (paths, threads, audio, input) plus Android's own renderer; not the GL one
     # (iOS: the same, the Vulkan renderer on MoltenVK; docs/notes/ios.md)
@@ -101,8 +109,10 @@ if args.target in ("android", "ios"):
 for plat in plats:
     rt_c += sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, plat, "*.c")))
     rt_cpp += sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, plat, "*.cpp")))
-if args.target in ("android", "ios"):
+if args.target in ("android", "ios", "ps5"):
     rt_c = [p for p in rt_c if not p.endswith("/render_gl.c")]
+if args.target == "ps5":
+    rt_c = [p for p in rt_c if not p.endswith("/profile_win.c")]
 # iOS: Objective-C glue (UIKit scene), compiled with ARC
 rt_m = sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, "runtime/src/platform/ios/*.m"))) \
     if args.target == "ios" else []
@@ -281,6 +291,15 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         n.variable("ldflags", "-shared -g -Wl,-soname,libmain.so -Wl,--no-undefined -Wl,-z,max-page-size=16384 "
                    "-Wl,--build-id=sha1 -Wl,--gc-sections -Wl,-Map=%s/sonicriders.map %s -lvulkan -landroid -llog -ldl -lm" % (OUT, sdl_link))
         exe = OUT + "/libmain.so"
+    elif args.target == "ps5":
+        t = ptools
+        ps5inc = t.inc(inc)
+        n.variable("cc", t.cc())
+        n.variable("cxx", t.cc())
+        n.variable("cflags", "-std=gnu11 -g " + ps5inc)
+        n.variable("cxxflags", "-std=gnu++20 -g -fno-exceptions -fno-rtti -D_LIBCPP_ENABLE_EXPERIMENTAL " + ps5inc)
+        n.variable("ldflags", "")
+        exe = None  # the title: ps5/link_title.sh (tools/ps5_build.py add_link)
     elif args.target == "ios":
         t = itools
         iosinc = "%s %s" % (inc, t.inc())
@@ -334,8 +353,8 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
     # shaders: GL strings (host) or uam-compiled deko3d binaries (Switch)
     shader_src = ["runtime/shaders/gx_common.glsl", "runtime/shaders/gx_light.glsl", "runtime/shaders/gx.vert", "runtime/shaders/gx.frag",
                   "runtime/shaders/overlay.vert", "runtime/shaders/overlay.frag", "tools/embed_shaders.py"]
-    if args.target in ("android", "ios"):
-        glslc = atools.glslc if args.target == "android" else itools.glslc
+    if args.target in ("android", "ios", "ps5"):
+        glslc = atools.glslc if args.target == "android" else itools.glslc if args.target == "ios" else ptools.glslc
         # SPIR-V for the Vulkan backend (platform/android/render_vk.c), compiled with the NDK's glslc (iOS: shaderc's)
         shader_h = OUT + "/gen/gx_shaders_spv.h"
         shader_src += ["runtime/shaders/vk_quad.vert", "runtime/shaders/vk_tex.frag", "runtime/shaders/vk_fill.frag",
@@ -371,7 +390,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
                                         "runtime/shaders/gx_common.glsl", "runtime/shaders/gx_light.glsl"] + key_files,
                 variables={"in_keys": " ".join(key_files)})
         shader_h = [shader_h, spec_h]
-    elif args.target in ("android", "ios"):
+    elif args.target in ("android", "ios", "ps5"):
         # the same specialized fragment shaders as SPIR-V (keys: config/GXEE8P/shader_keys.txt + build/shaderkeys/)
         key_files = shader_key_files()
         spec_h = OUT + "/gen/gx_spec_spv.h"
@@ -420,6 +439,8 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
     # Android: libSDL2.so comes from the SDL2 step; without the dependency a fresh build could link first
     if args.target == "ios":
         exe = ios_build.add_build(n, itools, objs, OUT, py)  # libsonicriders.a, SDL2, the signed .app
+    elif args.target == "ps5":
+        exe = ps5_build.add_link(n, ptools, objs, OUT, ROOT)  # build/ps5/dist/<title id>
     else:
         n.build(exe, "link", objs, implicit=[android_build.sdl_lib(args.abi)] if args.target == "android" else None)
     if args.target == "switch":

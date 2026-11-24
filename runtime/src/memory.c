@@ -25,6 +25,9 @@ void mem_init(void) {
         !VirtualAlloc(w + LOCKED_CACHE_PHYS, LOCKED_CACHE_SIZE, MEM_COMMIT, PAGE_READWRITE))
         rt_fatal("cannot back guest memory");
 #else
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0  /* FreeBSD (the PS5's libc) has no such flag; its anonymous memory is lazy anyway */
+#endif
     uint8_t* w = mmap(NULL, WINDOW_SIZE, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (w == MAP_FAILED) rt_fatal("cannot reserve the guest window");
     if (mprotect(w, GUEST_RAM_SIZE, PROT_READ | PROT_WRITE) ||

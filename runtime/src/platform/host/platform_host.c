@@ -217,8 +217,9 @@ static void crash_install(void) {
 }
 #endif
 
-#if defined(__ANDROID__) || defined(SR_IOS)
+#if defined(__ANDROID__) || defined(SR_IOS) || defined(SR_PS5)
 #include <SDL_system.h>
+#include <sys/stat.h>
 #include <unistd.h>
 /* Android: everything lives in the app's own folder, /sdcard/Android/data/<package>/files (adb push/pull
  * reach it; uninstalling the app deletes it): baserom/<image>.iso, saves/, mods/, env.txt and the log.
@@ -226,7 +227,13 @@ static void crash_install(void) {
  * iOS: the same layout in the app's Documents folder (Files app "On My iPhone", Finder, devicectl copy;
  * deleting the app deletes it); environment from `devicectl ... launch --environment-variables` wins. */
 static void android_files(void) {
-#ifdef SR_IOS
+#ifdef SR_PS5
+    /* PS5: /data/srr-ps5 (the builder's data folder, copied there by FTP): baserom/<image>.iso, saves/, mods/,
+     * env.txt and the log; the title itself (/data/homebrew/<title id>) holds only the program */
+    const char* dir = "/data/srr-ps5";
+    mkdir(dir, 0777);
+    if (chdir(dir) != 0) dir = NULL;
+#elif defined(SR_IOS)
     static char docs[1024];
     const char* home = getenv("HOME");
     snprintf(docs, sizeof docs, "%s/Documents", home ? home : ".");
@@ -274,7 +281,7 @@ int platform_android_args(int argc, char** argv) {
 #endif
 
 void platform_init(void) {
-#if defined(__ANDROID__) || defined(SR_IOS)
+#if defined(__ANDROID__) || defined(SR_IOS) || defined(SR_PS5)
     android_files();
 #endif
 #ifdef _WIN32

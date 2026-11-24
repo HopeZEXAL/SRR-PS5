@@ -16,11 +16,16 @@
  *   - the swapchain is made again when the surface is lost (the app went to the background).
  * Not yet: specialized shaders (the ubershader runs every draw), GPU timestamps, pre-rotation. */
 #include <SDL.h>
+#ifdef SR_PS5
+/* PS5: no window and no Vulkan loader; RADV linked in, volk, VK_KHR_display (platform/ps5/ps5_vk.c) */
+#include "ps5_vk.h"
+#else
 #include <SDL_vulkan.h>
 #ifdef __ANDROID__
 #include <SDL_syswm.h>
 #endif
 #include <vulkan/vulkan.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,6 +80,20 @@ static const uint8_t k_xf_image_chunks[XF_IMAGE_CHUNKS] = {0, 1, 2, 3, 16, 17, 2
 
 /* ---- device ---- */
 static SDL_Window* g_win;
+#ifdef SR_PS5
+static int g_ps5_w, g_ps5_h;  /* the display mode's size (ps5_vk_create_surface) */
+#endif
+/* the screen's size in pixels: the window's drawable (SDL), or the PS5 display mode */
+static void drawable_size(int* w, int* h) {
+#ifdef SR_PS5
+    *w = g_ps5_w;
+    *h = g_ps5_h;
+#else
+    SDL_Vulkan_GetDrawableSize(g_win, w, h);
+#endif
+}
+/* a new presentation surface for g_surf: 1 when made */
+static int surface_make(void);
 static VkInstance g_inst;
 static VkPhysicalDevice g_pd;
 static VkPhysicalDeviceProperties g_props;
@@ -818,7 +837,7 @@ static int swap_create(void) {
     VkExtent2D ext = caps.currentExtent;
     if (ext.width == UINT32_MAX || !ext.width) {
         int w, h;
-        SDL_Vulkan_GetDrawableSize(g_win, &w, &h);
+        drawable_size(&w, &h);
         ext.width = (uint32_t)w;
         ext.height = (uint32_t)h;
     }
@@ -884,7 +903,7 @@ static int swap_recreate(void) {
         SDL_VERSION(&wm.version);
         if (!SDL_GetWindowWMInfo(g_win, &wm) || !wm.info.android.window) return 0;
 #endif
-        if (!SDL_Vulkan_CreateSurface(g_win, g_inst, &g_surf)) {
+        if (!surface_make()) {
             g_surf = VK_NULL_HANDLE;
             return 0;
         }
@@ -906,12 +925,25 @@ static int dynamic_supported(uint32_t api, int extension, int resolve, int rende
 static int g_portability;
 #endif
 
+static int surface_make(void) {
+#ifdef SR_PS5
+    return ps5_vk_create_surface(g_inst, g_pd, &g_surf, &g_ps5_w, &g_ps5_h);
+#else
+    return SDL_Vulkan_CreateSurface(g_win, g_inst, &g_surf) ? 1 : 0;
+#endif
+}
+
 static void vk_setup(void) {
     unsigned n = 0;
-    SDL_Vulkan_GetInstanceExtensions(g_win, &n, NULL);
     const char* ie[16];
+#ifdef SR_PS5
+    ps5_vk_load();
+    n = ps5_vk_instance_extensions(ie, 16);
+#else
+    SDL_Vulkan_GetInstanceExtensions(g_win, &n, NULL);
     if (n > 16) n = 16;
     SDL_Vulkan_GetInstanceExtensions(g_win, &n, ie);
+#endif
     uint32_t iv = VK_API_VERSION_1_1;
     vkEnumerateInstanceVersion(&iv);
     if (iv < VK_API_VERSION_1_1) rt_fatal("[vk] Vulkan 1.1 or newer is required");
@@ -919,6 +951,9 @@ static void vk_setup(void) {
                              iv >= VK_API_VERSION_1_3 ? VK_API_VERSION_1_3 : iv};
     VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, 0, &app, 0, NULL, n, ie};
     VKC(vkCreateInstance(&ici, NULL, &g_inst));
+#ifdef SR_PS5
+    volkLoadInstance(g_inst);
+#endif
     uint32_t npd = 1;
     VkResult er = vkEnumeratePhysicalDevices(g_inst, &npd, &g_pd);
     if ((er != VK_SUCCESS && er != VK_INCOMPLETE) || !npd) rt_fatal("[vk] no GPU");
@@ -975,7 +1010,11 @@ static void vk_setup(void) {
         sscanf(getenv("SR_VK_DRAWS"), "%u-%u", &g_draw_lo, &g_draw_hi);
         rt_log("[vk] SR_VK_DRAWS: only draws %u-%u of each frame", g_draw_lo, g_draw_hi);
     }
-    if (!SDL_Vulkan_CreateSurface(g_win, g_inst, &g_surf)) rt_fatal("[vk] surface: %s", SDL_GetError());
+#ifdef SR_PS5
+    if (!surface_make()) rt_fatal("[vk] no PS5 display surface (see the [ps5] lines above)");
+#else
+    if (!surface_make()) rt_fatal("[vk] surface: %s", SDL_GetError());
+#endif
     uint32_t nq = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(g_pd, &nq, NULL);
     VkQueueFamilyProperties qf[16];
@@ -2468,7 +2507,7 @@ static void ios_wait_in_background(int w, int h) {
 static void pump(void) {
     SDL_Event e;
     int w = (int)g_ext.width, h = (int)g_ext.height;
-    if (!w) SDL_Vulkan_GetDrawableSize(g_win, &w, &h);
+    if (!w) drawable_size(&w, &h);
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT: g_quit = 1; break;
@@ -2510,6 +2549,7 @@ static int render_thread(void* arg) {
 #ifdef SR_IOS
     SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");  /* edge swipes need a second swipe to leave the game */
 #endif
+#ifndef SR_PS5  /* the PS5 has no windows: the swapchain goes straight to the display (vk_setup) */
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) rt_fatal("SDL video: %s", SDL_GetError());
 #ifdef SR_IOS
     /* full pixel size (e.g. 2622 x 1206 on an iPhone 17 Pro); without the flag the screen image is in points
@@ -2523,6 +2563,7 @@ static int render_thread(void* arg) {
     ios_attach_window(g_win);  /* platform/ios/ios_scene.m: iOS 27 needs the window on a scene */
 #endif
     SDL_DisableScreenSaver();  /* the screen stays on while the game runs */
+#endif
     vk_setup();
     for (;;) {
         mtx_lock(&g_lock);
