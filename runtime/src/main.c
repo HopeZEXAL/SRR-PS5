@@ -113,11 +113,15 @@ int main(int argc, char** argv) {
 #if defined(__ANDROID__) || defined(SR_IOS)
     argc = platform_android_args(argc, argv);  /* launch arguments KEY=VALUE -> environment */
 #endif
+    BOOT_MARK("main");
     platform_init();
+    BOOT_MARK("platform_init done (log open)");
     rt_log("[build] %s", g_build_version);
     const char* disc = argc > 1 ? argv[1] : platform_disc_path();
     mem_init();
+    BOOT_MARK("mem_init done");
     settings_load();
+    BOOT_MARK("settings_load done");
 #if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
     if (getenv("SR_BUGREPORT")) {  /* test: the menu's "Save a bug report" at start-up */
         int platform_bug_report(char* name, size_t n);
@@ -171,14 +175,20 @@ int main(int argc, char** argv) {
         }
     }
 #endif
+    BOOT_MARK("netplay/update init done; opening the disc");
     if (!disc_open(disc)) rt_fatal("cannot open the disc image %s", disc);
+    BOOT_MARK("disc open");
     load_game();
+    BOOT_MARK("load_game done");
     cpu_init(&g_main_cpu);
     sched_init();
     gx_init();
+    BOOT_MARK("gx_init done");
     render_start();
+    BOOT_MARK("render_start done");
     dsp_init();
     di_init();
+    BOOT_MARK("dsp/di init done");
     {
         const char* card = getenv("SR_CARD");
         int perftest_on(void); int netplay_online_save(void);
@@ -211,6 +221,7 @@ int main(int argc, char** argv) {
      * this thread only waits */
     profile_start();
     rt_thread_start(game_thread, NULL);
+    BOOT_MARK("game thread started");
 #ifdef SR_IOS
     { void render_main_loop(void); render_main_loop(); }  /* never returns (render_vk.c) */
 #endif

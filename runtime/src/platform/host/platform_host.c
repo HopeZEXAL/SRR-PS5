@@ -232,6 +232,7 @@ static void android_files(void) {
      * env.txt and the log; the title itself (/data/homebrew/<title id>) holds only the program */
     const char* dir = "/data/srr-ps5";
     mkdir(dir, 0777);
+    setenv("SR_LOGSYNC", "1", 0);  /* every log line on disk at once while the port is young (env.txt can't unset it) */
     if (chdir(dir) != 0) dir = NULL;
 #elif defined(SR_IOS)
     static char docs[1024];
@@ -246,7 +247,12 @@ static void android_files(void) {
 #endif
     remove("sonicriders.prev.log");
     rename("sonicriders.log", "sonicriders.prev.log");
+#ifdef SR_PS5
+    BOOT_MARK(dir ? "in /data/srr-ps5" : "cannot enter /data/srr-ps5");
+    if (!freopen("sonicriders.log", "w", stderr)) BOOT_MARK("cannot open sonicriders.log (freopen)");
+#else
     freopen("sonicriders.log", "w", stderr);
+#endif
     mkdir("baserom", 0777);
     FILE* f = fopen("env.txt", "r");
     if (f) {
@@ -310,7 +316,7 @@ void platform_init(void) {
      * SR_LOGSYNC); an unbuffered stderr wrote each piece of a line separately */
     static char logbuf[64 * 1024];
     setvbuf(stderr, logbuf, _IOFBF, sizeof logbuf);
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(SR_PS5)  /* PS5: platform/ps5/ps5_boot.c handles crashes (title offsets) */
     crash_install();
 #endif
 #ifdef _WIN32

@@ -109,6 +109,12 @@ void di_init(void);
 void profile_register_thread(void);  /* a thread that runs guest code */
 void profile_start(void);
 void profile_dump(void);
+#ifdef SR_PS5
+void ps5_boot_mark(const char* stage); /* platform/ps5/ps5_boot.c: /data/srr-ps5/boot-trace.txt, unbuffered */
+#define BOOT_MARK(s) ps5_boot_mark(s)
+#else
+#define BOOT_MARK(s) ((void)0)
+#endif
 /* g_ppc_cur_fn tags for runtime work on the game thread, named in the Switch profiler report */
 #define PROF_IDLE 0xF0000000u  /* no ready guest thread */
 #define PROF_DRAW 0xF0000001u  /* gx_render draw(): vertex decode, state, texture lookups */

@@ -2564,7 +2564,9 @@ static int render_thread(void* arg) {
 #endif
     SDL_DisableScreenSaver();  /* the screen stays on while the game runs */
 #endif
+    BOOT_MARK("render thread: vk_setup");
     vk_setup();
+    BOOT_MARK("render thread: vk_setup done");
     for (;;) {
         mtx_lock(&g_lock);
         while (!g_pending && !g_quit) {
