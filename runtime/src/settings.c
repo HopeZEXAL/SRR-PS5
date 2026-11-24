@@ -169,6 +169,12 @@ void settings_load(void) {
             else if (!strcmp(line, "ring_replenish")) g_settings.ring_replenish = v != 0;
             else if (!strcmp(line, "super_flight")) g_settings.super_flight = v != 0;
             else if (!strcmp(line, "no_ring_drain")) g_settings.no_ring_drain = v != 0;
+#ifdef SR_PS5
+            else if (!strcmp(line, "lightbar") && v >= 0 && v < 12) g_settings.lightbar = v;
+            else if (!strcmp(line, "light_r") && v >= 0 && v <= 255) g_settings.light_r = v;
+            else if (!strcmp(line, "light_g") && v >= 0 && v <= 255) g_settings.light_g = v;
+            else if (!strcmp(line, "light_b") && v >= 0 && v <= 255) g_settings.light_b = v;
+#endif
         }
         fclose(f);
     } else if (settings_handheld_pc()) {
@@ -292,7 +298,8 @@ void settings_apply(void) {
             g_settings.ring_cap_999, g_settings.auto_spin, g_settings.boost_hold,
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
 #ifdef SR_PS5
-    fprintf(f, "ps5_defaults=1\n");
+    fprintf(f, "ps5_defaults=1\nlightbar=%d\nlight_r=%d\nlight_g=%d\nlight_b=%d\n", g_settings.lightbar,
+            g_settings.light_r, g_settings.light_g, g_settings.light_b);
 #endif
     fclose(f);
 }

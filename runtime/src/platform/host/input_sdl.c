@@ -201,6 +201,11 @@ static int pad_mapped_down(SDL_GameController* c, int in) {
     return SDL_GameControllerGetButton(c, (SDL_GameControllerButton)src);
 }
 
+#ifdef SR_PS5
+#include "../ps5/ps5_lightbar.h"
+static int g_npads;                  /* controllers connected this frame */
+static uint32_t g_led_shown[PORTS];  /* the light bar colour sent to each port (0 = none yet) */
+#endif
 static void read_gamepad(SDL_GameController* c, int port, GcPad* p) {
     int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), ly = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
     int rx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX), ry = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY);
@@ -227,6 +232,19 @@ static void read_gamepad(SDL_GameController* c, int port, GcPad* p) {
         int r = rumbling[port];
         SDL_GameControllerRumble(c, r ? 0x8000 : 0, r ? 0x8000 : 0, r ? 1000 : 0);
     }
+#ifdef SR_PS5
+    {  /* the light bar (platform/ps5/ps5_lightbar.c), sent when its colour changes */
+        uint8_t col[3];
+        ps5_lightbar(port, g_npads, col);
+        uint32_t v = 0x1000000u | (uint32_t)col[0] << 16 | (uint32_t)col[1] << 8 | col[2];
+        if (v != g_led_shown[port]) {
+            g_led_shown[port] = v;
+            static int led_logged;
+            if (SDL_GameControllerSetLED(c, col[0], col[1], col[2]) != 0 && led_logged++ < 4)
+                rt_log("[input] port %d: light bar not set: %s", port + 1, SDL_GetError());
+        }
+    }
+#endif
 }
 
 /* gamepads -> ports in the order they were opened; a detached one frees its port */
@@ -255,6 +273,9 @@ static void update_gamepads(void) {
             memset(g_trig_peak[free_port], 0, sizeof g_trig_peak[free_port]);  /* a new pad learns its own peaks */
             memset(g_trig_press[free_port], 0, sizeof g_trig_press[free_port]);
             memset(g_trig_logged[free_port], 0, sizeof g_trig_logged[free_port]);
+#ifdef SR_PS5
+            g_led_shown[free_port] = 0;  /* a new pad gets its colour */
+#endif
         }
     }
 }
@@ -290,6 +311,10 @@ void input_pump(void) {
 #endif
     pads[0] = p;
     for (int i = 1; i < PORTS; i++) pads[i] = k_neutral;
+#ifdef SR_PS5
+    g_npads = 0;
+    for (int i = 0; i < PORTS; i++) g_npads += g_ctl[i] != NULL;
+#endif
     for (int i = 0; i < PORTS; i++)
         if (g_ctl[i]) read_gamepad(g_ctl[i], i, &pads[i]);
     /* the settings menu (overlay.h): F1 or the controller's Back held opens it */

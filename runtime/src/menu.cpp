@@ -23,6 +23,9 @@
 #include "overlay.h"
 #include "runtime.h"
 #include "settings.h"
+#ifdef SR_PS5
+#include "platform/ps5/ps5_lightbar.h"
+#endif
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
@@ -896,6 +899,40 @@ void tab_controls() {
          "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
          "More controllers are players 2 to 4.");
     note("This menu: hold the touchpad (press it again to close). L1 / R1 switch its tabs.");
+    heading("Light bar");
+    int pads = 0;
+    for (int c = 0; c < 4; c++) pads += input_connected(c) != 0;
+    if (pads > 1) {
+        note("With two or more controllers each player has their own colour: player 1 blue, player 2 yellow, "
+             "player 3 red, player 4 green. The setting below is for one player.");
+    }
+    if (choice_row("lightbar", "Colour", "Your character: the colour of the rider you pick (Sonic blue, Tails "
+                   "yellow, Knuckles red ...). Or a colour of your own.", &g_settings.lightbar, k_lightbar_names,
+                   LB_MODES)) {
+        if (g_settings.lightbar == LB_CUSTOM && !g_settings.light_r && !g_settings.light_g && !g_settings.light_b)
+            g_settings.light_b = 255;  /* first time: start from blue, not black */
+        settings_apply();
+    }
+    if (g_settings.lightbar == LB_CUSTOM) {
+        bool ch = number_row("lr", "Red", nullptr, &g_settings.light_r, 0, 255, 15, "%d");
+        ch |= number_row("lg", "Green", nullptr, &g_settings.light_g, 0, 255, 15, "%d");
+        ch |= number_row("lb", "Blue", nullptr, &g_settings.light_b, 0, 255, 15, "%d");
+        if (ch) settings_apply();
+    }
+    {  /* what controller 1 shows now */
+        uint8_t col[3];
+        ps5_lightbar(0, pads, col);
+        ImGui::Dummy(ImVec2(0, 8));
+        ImGui::TextColored(kLDim, "Controller 1 now:");
+        ImGui::SameLine();
+        ImVec2 q = ImGui::GetCursorScreenPos();
+        float h = ImGui::GetTextLineHeight();
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(q.x, q.y + h * 0.15f), ImVec2(q.x + 220, q.y + h * 0.85f),
+                                                  IM_COL32(col[0], col[1], col[2], 255), h * 0.35f);
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(q.x, q.y + h * 0.15f), ImVec2(q.x + 220, q.y + h * 0.85f),
+                                            IM_COL32(255, 255, 255, 60), h * 0.35f);
+        ImGui::Dummy(ImVec2(220, h));
+    }
 #elif defined(SR_PHONE)
     heading("Touch screen");
     note("Left half: the control stick (it appears where your thumb lands). Right side: JUMP (A, hold to charge), "
