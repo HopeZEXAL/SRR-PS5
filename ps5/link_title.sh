@@ -22,6 +22,11 @@ mkdir -p "$work/obj" "$work/stubs"
 cc() { PS5_PAYLOAD_SDK="$sdk_root" sh "$vk/tooling/prospero-clang18" "$@"; }
 
 mapfile -t objects < <(tr ' ' '\n' < "$rsp" | sed '/^$/d')
+# the game: relative file paths go under /data/srr-ps5 (runtime/src/platform/ps5/ps5_paths.c)
+wraps=()
+if printf '%s\n' "${objects[@]}" | grep -q 'ps5_paths'; then
+    for f in fopen freopen open opendir mkdir stat remove unlink rmdir rename; do wraps+=(--wrap="$f"); done
+fi
 cc -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -c "$native/app_crt.cpp" -o "$work/obj/app_crt.o"
 cc -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -c "$native/app_cpp_runtime.cpp" -o "$work/obj/app_cpp_runtime.o"
 stubs=() stub_args=()
@@ -37,7 +42,7 @@ radv_link_recipe "$vk" "$sdk_root" "$archive" || exit 2
 link() {
     "$sdk_root/bin/prospero-lld" "${radv_linker_script[@]}" --eh-frame-hdr "${radv_link_flags[@]}" \
         --version-script "$native/app-symbols.map" --exclude-libs=ALL --gc-sections \
-        -e _start -o "$work/llvm-pie.elf" "$@" \
+        -e _start -o "$work/llvm-pie.elf" "${wraps[@]}" "$@" \
         "$work/obj/app_crt.o" "$work/obj/app_cpp_runtime.o" "${objects[@]}" "$sdl/lib/libSDL2.a" "${stubs[@]}" \
         "$sdk_root/target/lib/libc++experimental.a" \
         "${radv_link_inputs[@]}" --as-needed "$sdk_root"/target/lib/*.so

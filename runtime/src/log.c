@@ -64,6 +64,16 @@ _Noreturn void rt_fatal(const char* fmt, ...) {
         __android_log_print(ANDROID_LOG_FATAL, "sonicriders", "FATAL: %s", buf);
     }
 #endif
+#ifdef SR_PS5
+    {
+        char buf[1024] = "FATAL: ";
+        va_list ap2;
+        va_copy(ap2, ap);
+        vsnprintf(buf + 7, sizeof buf - 7, fmt, ap2);
+        va_end(ap2);
+        BOOT_MARK(buf);  /* the boot trace keeps it even when the log could not be opened */
+    }
+#endif
 #ifdef SR_IOS
     {
         va_list ap2;
