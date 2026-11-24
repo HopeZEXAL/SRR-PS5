@@ -111,8 +111,6 @@ for plat in plats:
     rt_cpp += sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, plat, "*.cpp")))
 if args.target in ("android", "ios", "ps5"):
     rt_c = [p for p in rt_c if not p.endswith("/render_gl.c")]
-if args.target == "ps5":
-    rt_c = [p for p in rt_c if not p.endswith("/profile_win.c")]
 # iOS: Objective-C glue (UIKit scene), compiled with ARC
 rt_m = sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, "runtime/src/platform/ios/*.m"))) \
     if args.target == "ios" else []

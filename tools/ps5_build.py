@@ -41,8 +41,8 @@ class Tools:
         self.volk = need(os.path.join(volk, "volk.h"), "volk.h", "--volk DIR")
         self.volk = os.path.dirname(self.volk)
         vh = args.vulkan_headers or os.path.join(root, "build/ext/Vulkan-Headers")
-        self.vkh = os.path.dirname(os.path.dirname(need(os.path.join(vh, "include/vulkan/vulkan_core.h"),
-                                                         "Vulkan-Headers", "--vulkan-headers DIR")))
+        need(os.path.join(vh, "include/vulkan/vulkan_core.h"), "Vulkan-Headers", "--vulkan-headers DIR")
+        self.vkh = os.path.abspath(vh).replace("\\", "/")  # the Vulkan-Headers folder (inc adds /include)
         self.glslc = args.glslc or shutil.which("glslc") or ""
         if not self.glslc:
             sys.exit("ps5: glslc not found (--glslc PATH, from shaderc or the Vulkan SDK)")
@@ -53,7 +53,7 @@ class Tools:
 
     def inc(self, base):
         return ("%s -Iruntime/src/platform/ps5 -I%s -I%s/include -I%s/include/SDL2 -DSR_PS5 -DSDL_MAIN_HANDLED "
-                "-DVK_NO_PROTOTYPES -D_BSD_SOURCE -pthread -ffunction-sections -fdata-sections"
+                "-DVK_NO_PROTOTYPES -D_BSD_SOURCE -include runtime/src/platform/ps5/ps5_compat.h -pthread -ffunction-sections -fdata-sections"
                 % (base, self.volk, self.vkh, self.sdl))
 
 
@@ -64,6 +64,6 @@ def add_link(n, t, objs, out, root):
            rspfile="$rspfile", rspfile_content="$in",
            description="PS5 TITLE $out_dir", pool="console")
     stamp = out + "/title.stamp"
-    n.build(stamp, "ps5title", objs, implicit=["ps5/link_title.sh", "ps5/param.json"],
+    n.build(stamp, "ps5title", objs, implicit=["ps5/link_title.sh", "ps5/param.json", "ps5/README.txt", "ps5/make_art.py"],
             variables={"rspfile": rsp, "out_dir": out})
     return stamp

@@ -14,8 +14,8 @@ sdl=${SDL_PS5:?SDL_PS5: SDL 2 built for the PS5}
 sdk_root="$vk/.deps/native/ps5-payload-sdk"
 archive="$vk/.deps/native/radv-release/lib/libvulkan_radeon.ps5.a"
 native="$vk/tooling/native"
-tool="$vk/build/runtime-shim/ps5-native-tool"
-param="$here/param.json"
+tool="$vk/build/host/ps5-native-tool"  # PS5_Vulkan's host tool, built the way its tools/build.sh does
+param=${SRR_PARAM:-$here/param.json}  # SRR_PARAM: another title (ps5/probe/param.json)
 title_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["titleId"])' "$param")
 work="$out/title"
 mkdir -p "$work/obj" "$work/stubs"
@@ -55,17 +55,23 @@ app="$out/dist/$title_id"
 rm -rf -- "$app"; mkdir -p "$app/sce_sys" "$app/sce_module"
 "$tool" self --sign --in "$work/eboot.elf" --out "$app/eboot.bin" --magic 0x1D3D154F
 cp "$param" "$app/sce_sys/param.json"
-for art in icon0.png pic0.png; do [[ -f $here/$art ]] && cp "$here/$art" "$app/sce_sys/$art"; done
+# icon and background: original art drawn by make_art.py (no picture files in git); SRR_ART_TITLE names it
+python3 "$here/make_art.py" "$app/sce_sys" "${SRR_ART_TITLE:-SRR-PS5}"
+# the clean-room libc module, rebuilt the way PS5_Vulkan's own titles get it, and checked against its pin
+[[ -f $vk/runtime/libc.prx ]] || bash "$vk/tools/rebuild-libc.sh"
+(cd "$vk/runtime" && sha256sum --check --strict --quiet libc.prx.sha256)
 cp "$vk/runtime/libc.prx" "$app/sce_module/libc.prx"
 # licences of what is inside the title
 L="$app/licenses"; mkdir -p "$L/Mesa"
 cp "$root/LICENSE" "$L/sonic-riders-recomp-MPL-2.0.txt"
 cp "$vk/LICENSE" "$L/PS5_Vulkan.txt"
-[[ -d $vk/.deps/native/mesa/docs ]] && cp "$vk/.deps/native/mesa/docs/license.rst" "$L/Mesa/license.rst" || true
+mesa=${PS5_MESA:-$vk/../PS5_Mesa}  # the Mesa fork RADV was built from (PS5_Vulkan tools/build-radv.sh)
+[[ -f $mesa/docs/license.rst ]] && cp "$mesa/docs/license.rst" "$L/Mesa/license.rst" || echo "warning: Mesa licence not found ($mesa)" >&2
+[[ -d $mesa/licenses ]] && cp -r "$mesa/licenses/." "$L/Mesa/" || true
 [[ -f $sdl/LICENSE.txt ]] && cp "$sdl/LICENSE.txt" "$L/SDL2.txt" || true
 [[ -f $root/build/ext/volk/LICENSE.md ]] && cp "$root/build/ext/volk/LICENSE.md" "$L/volk.txt" || true
 [[ -f $root/build/ext/imgui-1.92.9b/LICENSE.txt ]] && cp "$root/build/ext/imgui-1.92.9b/LICENSE.txt" "$L/imgui.txt" || true
-cp "$here/README.txt" "$app/" 2>/dev/null || true
+cp "$(dirname -- "$param")/README.txt" "$app/" 2>/dev/null || true
 "$tool" self --inspect --file "$app/eboot.bin" > /dev/null
 touch "$out/title.stamp"
 printf 'title: %s (eboot.bin %s bytes)\n' "$app" "$(stat -c %s "$app/eboot.bin")"
