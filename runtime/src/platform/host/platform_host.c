@@ -254,13 +254,32 @@ static void android_files(void) {
     freopen("sonicriders.log", "w", stderr);
 #endif
     mkdir("baserom", 0777);
-    FILE* f = fopen("env.txt", "r");
+    /* read whole: UTF-8 with or without a BOM, or UTF-16 (Notepad's "Unicode"), any line ends */
+    FILE* f = fopen("env.txt", "rb");
     if (f) {
-        char line[1024];
+        static unsigned char raw[16384];
+        size_t got = fread(raw, 1, sizeof raw - 2, f);
+        fclose(f);
+        static char text[16384];
+        size_t t = 0, i = 0;
+        int u16 = got >= 2 && ((raw[0] == 0xFF && raw[1] == 0xFE) || (raw[0] == 0xFE && raw[1] == 0xFF) ||
+                               (got >= 4 && (raw[1] == 0 || raw[0] == 0)));
+        if (u16) {
+            int be = raw[0] == 0xFE || raw[0] == 0;
+            if ((raw[0] == 0xFF && raw[1] == 0xFE) || (raw[0] == 0xFE && raw[1] == 0xFF)) i = 2;
+            for (; i + 1 < got && t + 1 < sizeof text; i += 2) {
+                unsigned c = be ? raw[i + 1] | raw[i] << 8 : raw[i] | raw[i + 1] << 8;
+                if (c && c < 128) text[t++] = (char)c;
+            }
+        } else {
+            if (got >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF) i = 3;
+            for (; i < got && t + 1 < sizeof text; i++)
+                if (raw[i]) text[t++] = (char)raw[i];
+        }
+        text[t] = 0;
         int n = 0;
-        while (fgets(line, sizeof line, f)) {
+        for (char* line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n")) {
             char* k = line;
-            if ((unsigned char)k[0] == 0xEF && (unsigned char)k[1] == 0xBB && (unsigned char)k[2] == 0xBF) k += 3;  /* BOM (Notepad) */
             while (*k == ' ' || *k == '\t') k++;
             char* eq = strchr(k, '=');
             if (k[0] == '#' || !eq) continue;
@@ -269,13 +288,19 @@ static void android_files(void) {
             *ke = 0;
             char* v = eq + 1;
             while (*v == ' ' || *v == '\t') v++;
-            v[strcspn(v, "\r\n")] = 0;
+            char* ve = v + strlen(v);
+            while (ve > v && (ve[-1] == ' ' || ve[-1] == '\t')) *--ve = 0;
+            if (!*k) continue;
             setenv(k, v, 0);
             fprintf(stderr, "[env] %s=%s (env.txt)\n", k, v);
             n++;
         }
-        fclose(f);
-        fprintf(stderr, "[env] env.txt: %d setting(s)\n", n);
+        fprintf(stderr, "[env] env.txt: %d setting(s) from %u bytes%s\n", n, (unsigned)got, u16 ? " (UTF-16)" : "");
+        if (!n) {  /* show what is there, for a report */
+            fprintf(stderr, "[env] env.txt starts:");
+            for (size_t j = 0; j < got && j < 24; j++) fprintf(stderr, " %02X", raw[j]);
+            fprintf(stderr, "\n");
+        }
     } else {
         fprintf(stderr, "[env] no env.txt\n");
     }
