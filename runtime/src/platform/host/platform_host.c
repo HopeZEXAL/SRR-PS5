@@ -257,15 +257,27 @@ static void android_files(void) {
     FILE* f = fopen("env.txt", "r");
     if (f) {
         char line[1024];
+        int n = 0;
         while (fgets(line, sizeof line, f)) {
-            char* eq = strchr(line, '=');
-            if (line[0] == '#' || !eq) continue;
-            *eq = 0;
+            char* k = line;
+            if ((unsigned char)k[0] == 0xEF && (unsigned char)k[1] == 0xBB && (unsigned char)k[2] == 0xBF) k += 3;  /* BOM (Notepad) */
+            while (*k == ' ' || *k == '\t') k++;
+            char* eq = strchr(k, '=');
+            if (k[0] == '#' || !eq) continue;
+            char* ke = eq;
+            while (ke > k && (ke[-1] == ' ' || ke[-1] == '\t')) ke--;
+            *ke = 0;
             char* v = eq + 1;
+            while (*v == ' ' || *v == '\t') v++;
             v[strcspn(v, "\r\n")] = 0;
-            setenv(line, v, 0);
+            setenv(k, v, 0);
+            fprintf(stderr, "[env] %s=%s (env.txt)\n", k, v);
+            n++;
         }
         fclose(f);
+        fprintf(stderr, "[env] env.txt: %d setting(s)\n", n);
+    } else {
+        fprintf(stderr, "[env] no env.txt\n");
     }
 }
 
