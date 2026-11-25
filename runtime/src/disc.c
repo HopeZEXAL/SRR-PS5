@@ -2,6 +2,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 
 #include "runtime.h"
 
@@ -34,6 +39,57 @@ size_t disc_read(uint64_t offset, void* dst, size_t n) {
     return fread(dst, 1, n, g_disc);
 }
 
+/* SR_DUMPFILES=NAME,NAME,PREFIX*,...: copies of those disc files (names without folders; a trailing * takes every
+ * file starting so) in dump/, and dump/files.txt listing every file with its size. For research on the user's own
+ * disc (which pack holds which model); the copies stay on their machine unless they send them. */
+static void disc_dump(void) {
+    const char* want = getenv("SR_DUMPFILES");
+    if (!want || !*want) return;
+#ifdef _WIN32
+    _mkdir("dump");
+#else
+    mkdir("dump", 0755);
+#endif
+    uint32_t n = be32(g_fst + 8);
+    const char* names = (const char*)g_fst + n * 12;
+    FILE* list = fopen("dump/files.txt", "w");
+    int copied = 0;
+    for (uint32_t i = 1; i < n; i++) {
+        const uint8_t* e = g_fst + i * 12;
+        const char* nm = names + (be32(e) & 0xFFFFFF);
+        if (e[0]) {
+            if (list) fprintf(list, "%s/\n", nm);
+            continue;
+        }
+        uint32_t fo = be32(e + 4), fs = be32(e + 8);
+        if (list) fprintf(list, "%s %u\n", nm, fs);
+        int hit = 0;
+        for (const char* w = want; *w && !hit;) {
+            const char* c = strchr(w, ',');
+            size_t len = c ? (size_t)(c - w) : strlen(w);
+            if (len && w[len - 1] == '*') hit = strlen(nm) >= len - 1 && name_eq(nm, w, len - 1);
+            else hit = strlen(nm) == len && name_eq(nm, w, len);
+            w += len + (c != NULL);
+        }
+        if (!hit || copied >= 200) continue;
+        char out[300];
+        snprintf(out, sizeof out, "dump/%s", nm);
+        FILE* f = fopen(out, "wb");
+        if (!f) continue;
+        uint8_t buf[65536];
+        for (uint32_t done = 0; done < fs;) {
+            uint32_t k = fs - done < sizeof buf ? fs - done : (uint32_t)sizeof buf;
+            if (disc_read((uint64_t)fo + done, buf, k) != k) break;
+            fwrite(buf, 1, k, f);
+            done += k;
+        }
+        fclose(f);
+        copied++;
+    }
+    if (list) fclose(list);
+    rt_log("[disc] SR_DUMPFILES: %d file(s) and files.txt in dump/", copied);
+}
+
 int disc_open(const char* path) {
     g_disc = fopen(path, "rb");
     if (!g_disc) return 0;
@@ -49,6 +105,7 @@ int disc_open(const char* path) {
     void mods_build_fst(uint8_t** fst, uint32_t* size);
     mods_build_fst(&g_fst, &g_fst_size);  /* the mods folder (mods.c): a virtual disc */
     rt_log("[disc] %s: %.6s \"%s\", FST %u bytes", path, (const char*)g_header, (const char*)g_header + 0x20, g_fst_size);
+    disc_dump();
     return 1;
 }
 
