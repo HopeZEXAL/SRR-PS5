@@ -1013,6 +1013,11 @@ void tab_gameplay() {
                        &g_settings.ss_board, boards, 2))
             settings_apply();
     }
+    heading("Achievement research");
+    check("Save watcher", &g_settings.save_watch,
+          "Off at every launch. While on, each change the game makes to your save (a race finished, a record, a "
+          "mission cleared, something unlocked) goes to the log with the screen you were on, to map which part of "
+          "the save is which. Only the save data: no buttons or race events. The log stays on the PS5.");
 #endif
     heading("Races");
     if (check("Riders Plus", &g_settings.ring_cap_999,
