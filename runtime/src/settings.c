@@ -54,9 +54,23 @@ const char* settings_framerate_name(int mode) {
 }
 
 #ifdef SR_PS5
-/* render_vk.c: always 4x on the PS5 (2560x2112, about 4K's height; shrunk to fit a 1080p or 1440p output,
- * which smooths the edges). The one Resolution setting picks the TV output (tv_res, ps5_vk.c). */
-float settings_internal_scale(void) { return 4.0f; }
+/* render_vk.c: the game is drawn at the height the Resolution setting names (tv_res: Auto = the TV output's
+ * height), as a scale of the GameCube's 528 lines, 1x to 4x: 720p 1.36x, 1080p 2.05x, 1440p 2.73x, 4K 4x.
+ * Original is 1x, the GameCube's own size enlarged to the TV: soft, as on the console. A size above the TV
+ * output's is shrunk to fit it (smoother edges). */
+void ps5_vk_mode_size(int* w, int* h);
+float settings_internal_scale(void) {
+    static const int k_lines[6] = {0, 2160, 1440, 1080, 720, 528};
+    int t = g_settings.tv_res >= 0 && g_settings.tv_res < 6 ? g_settings.tv_res : 0;
+    int lines = k_lines[t];
+    if (!lines) {
+        int w = 0, h = 0;
+        ps5_vk_mode_size(&w, &h);
+        lines = h ? h : 2160;
+    }
+    float s = (float)lines / 528.0f;
+    return s < 1.0f ? 1.0f : s > 4.0f ? 4.0f : s;
+}
 #else
 float settings_internal_scale(void) { return g_settings.resolution == RES_2X ? 2.0f : g_settings.resolution == RES_1_5X ? 1.5f : g_settings.resolution == RES_1_25X ? 1.25f : 1.0f; }
 #endif
@@ -176,7 +190,7 @@ void settings_load(void) {
             else if (!strcmp(line, "light_r") && v >= 0 && v <= 255) g_settings.light_r = v;
             else if (!strcmp(line, "light_g") && v >= 0 && v <= 255) g_settings.light_g = v;
             else if (!strcmp(line, "light_b") && v >= 0 && v <= 255) g_settings.light_b = v;
-            else if (!strcmp(line, "tv_res") && v >= 0 && v < 4) g_settings.tv_res = v;
+            else if (!strcmp(line, "tv_res") && v >= 0 && v < 6) g_settings.tv_res = v;
 #endif
         }
         fclose(f);

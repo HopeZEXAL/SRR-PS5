@@ -783,16 +783,22 @@ void ps5_page_display() {
                    FOV_MIN, FOV_MAX, 5, "%d%%"))
         settings_apply();
     {
-        static const char* const names[4] = {"Auto", "4K  (3840x2160)", "1440p  (2560x1440)", "1080p  (1920x1080)"};
+        static const char* const names[6] = {"Auto", "4K  (3840x2160)", "1440p  (2560x1440)", "1080p  (1920x1080)",
+                                             "720p  (1280x720)", "Original  (GameCube)"};
         int w = 0, h = 0;
         ps5_vk_mode_size(&w, &h);
-        char desc[200];
-        snprintf(desc, sizeof desc, "The picture sent to your TV. Auto: the largest your TV takes. The game is "
-                 "always drawn at 4K size, so 1080p and 1440p get smoother edges. Now: %d x %d.", w, h);
-        if (choice_row("tvres", "Resolution", desc, &g_settings.tv_res, names, 4)) settings_apply();
+        char desc[260];
+        if (g_settings.tv_res == 5)
+            snprintf(desc, sizeof desc, "The GameCube's own size (640x528), enlarged to your TV: soft, as on the console.");
+        else if (g_settings.tv_res == 0)
+            snprintf(desc, sizeof desc, "Drawn at the largest size your TV takes (now %d x %d).", w, h);
+        else
+            snprintf(desc, sizeof desc, "The size the game is drawn at. Larger than your TV takes, it is shrunk to fit: "
+                     "smoother edges. Smaller, it is enlarged. Your TV now gets %d x %d.", w, h);
+        if (choice_row("tvres", "Resolution", desc, &g_settings.tv_res, names, 6)) settings_apply();
     }
     heading("Picture");
-    if (number_row("sharp", "Sharpness (AMD FSR 1)", "Sharpens the final picture. Usually not needed: the game is drawn at 4K size.",
+    if (number_row("sharp", "Sharpness (AMD FSR 1)", "Sharpens the final picture. Most useful at lower resolutions.",
                    &g_settings.sharpness, 0, 100, 25, "%d%%", "Off"))
         settings_apply();
     if (number_row("bloom", "Bloom", "A soft glow around bright parts of the picture. The HUD does not glow.", &g_settings.bloom,

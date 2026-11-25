@@ -30,7 +30,8 @@ unsigned ps5_vk_instance_extensions(const char** out, unsigned max) {
 static int g_made_for = -1;  /* the tv_res setting the current surface was made for */
 static int g_cur_w, g_cur_h;
 
-int ps5_vk_mode_changed(void) { return g_made_for >= 0 && g_made_for != g_settings.tv_res; }
+static int mode_of(int setting) { return setting >= 4 ? 0 : setting; }
+int ps5_vk_mode_changed(void) { return g_made_for >= 0 && mode_of(g_made_for) != mode_of(g_settings.tv_res); }
 void ps5_vk_mode_size(int* w, int* h) { *w = g_cur_w; *h = g_cur_h; }
 
 /* the mode for the TV output setting: Auto = the largest the TV offers; the nearest to 60 Hz of each size */
@@ -51,8 +52,9 @@ static const VkDisplayModePropertiesKHR* mode_pick(const VkDisplayModeProperties
 }
 
 int ps5_vk_create_surface(VkInstance inst, VkPhysicalDevice pd, VkSurfaceKHR* surf, int* w, int* h) {
-    static const uint32_t k_sizes[4][2] = {{0, 0}, {3840, 2160}, {2560, 1440}, {1920, 1080}};
-    int setting = g_settings.tv_res >= 0 && g_settings.tv_res < 4 ? g_settings.tv_res : 0;
+    /* Auto, 4K, 1440p, 1080p; 720p and Original are enlarged to the largest mode */
+    static const uint32_t k_sizes[6][2] = {{0, 0}, {3840, 2160}, {2560, 1440}, {1920, 1080}, {0, 0}, {0, 0}};
+    int setting = g_settings.tv_res >= 0 && g_settings.tv_res < 6 ? g_settings.tv_res : 0;
     uint32_t want_w = k_sizes[setting][0], want_h = k_sizes[setting][1];
     const char* m = getenv("SR_PS5_MODE");  /* test: WxH */
     if (m) sscanf(m, "%ux%u", &want_w, &want_h);
