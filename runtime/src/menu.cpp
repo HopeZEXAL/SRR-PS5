@@ -900,11 +900,29 @@ void tab_controls() {
     note("A B X Y = A B X Y,  + = START,  ZL / ZR = L / R,  R = Z,  sticks = control stick and C-stick, "
          "D-pad = D-pad. A single Joy-Con held sideways works as a small controller.");
 #elif defined(SR_PS5)
-    heading("Controller");
-    note("Cross Circle Square Triangle = A B X Y,  Options = START,  left stick = control stick,  right stick = "
-         "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
-         "More controllers are players 2 to 4.");
-    note("This menu: hold the touchpad (press it again to close). L1 / R1 switch its tabs.");
+    heading("Buttons");
+    note("The DualSense button for each GameCube button, for every player. Left / right on the D-pad changes it; "
+         "a button already in use moves to the one you changed. The sticks stay the control stick and C-stick.");
+    {
+        static const char* const gc[INPUT_GC_BUTTONS] = {"A", "B", "X", "Y", "Z", "L", "R", "START",
+                                                         "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
+        for (int i = 0; i < INPUT_GC_BUTTONS; i++) {
+            char label[40];
+            snprintf(label, sizeof label, "GameCube %s", gc[i]);
+            int v = input_ps5_source(i);
+            ImGui::PushID(i);
+            if (choice_row("map", label, i == 5 || i == 6 ? "On L2 / R2, pressed fully it clicks, as on a GameCube."
+                                                           : nullptr, &v, k_input_ps5_names, INPUT_PS5_SOURCES))
+                input_ps5_set(i, v);
+            ImGui::PopID();
+        }
+        bool dflt = input_ps5_is_default() != 0;
+        if (picker_row("mapreset", "Reset buttons", "Back to Cross Circle Square Triangle = A B X Y, R1 = Z, "
+                       "L2 / R2 = L / R, Options = START.", dflt ? "As shipped" : "Press Cross", !dflt) > 0)
+            input_ps5_reset();
+    }
+    note("This menu: hold the touchpad (press it again to close). L1 / R1 switch its pages. The menu's own buttons "
+         "do not change.");
     heading("Light bar");
     int pads = 0;
     for (int c = 0; c < 4; c++) pads += input_connected(c) != 0;

@@ -165,6 +165,72 @@ int input_map_row(int i, const char** gc, const char** key, const char** pad) {
     return 1;
 }
 
+#ifdef SR_PS5
+/* the PS5 menu's button remapping (menu.cpp ps5_page_buttons): the DualSense buttons a GameCube button can
+ * come from, in the menu's order */
+static const int k_ps5_src[INPUT_PS5_SOURCES] = {
+    SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+    SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, PAD_LT, PAD_RT,
+    SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK, SDL_CONTROLLER_BUTTON_START,
+    SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_LEFT,
+    SDL_CONTROLLER_BUTTON_DPAD_RIGHT, PAD_NONE};
+const char* const k_input_ps5_names[INPUT_PS5_SOURCES] = {
+    "Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "L3", "R3", "Options",
+    "D-pad up", "D-pad down", "D-pad left", "D-pad right", "None"};
+static const int k_padsrc_default[INPUT_GC_BUTTONS] = {
+    SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+    SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, PAD_LT, PAD_RT, SDL_CONTROLLER_BUTTON_START,
+    SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_LEFT,
+    SDL_CONTROLLER_BUTTON_DPAD_RIGHT};
+
+int input_ps5_source(int gc) {
+    if (gc < 0 || gc >= IN_PADS) return INPUT_PS5_SOURCES - 1;
+    for (int i = 0; i < INPUT_PS5_SOURCES; i++)
+        if (k_ps5_src[i] == g_padsrc[gc]) return i;
+    return INPUT_PS5_SOURCES - 1;
+}
+
+static void controls_save(void) {
+    char file[512];
+    snprintf(file, sizeof file, "%s", platform_settings_path());
+    char* slash = strrchr(file, '/');
+    snprintf(slash ? slash + 1 : file, sizeof file - (size_t)(slash ? slash + 1 - file : 0), "controls.ini");
+    FILE* f = fopen(file, "w");
+    if (!f) {
+        rt_log("[input] %s: cannot write", file);
+        return;
+    }
+    fprintf(f, "# SRR-PS5 button map (Settings > Buttons)\n");
+    for (int i = 0; i < IN_PADS; i++) {
+        int s = g_padsrc[i];
+        const char* v = s == PAD_NONE ? "none" : s == PAD_LT ? "lefttrigger" : s == PAD_RT ? "righttrigger"
+                      : SDL_GameControllerGetStringForButton((SDL_GameControllerButton)s);
+        fprintf(f, "pad.%s=%s\n", k_in_name[i], v ? v : "none");
+    }
+    fclose(f);
+}
+
+/* GameCube button gc from DualSense source src (k_input_ps5_names); a button another GameCube button used
+ * goes to it in exchange, so nothing is lost or doubled. Saved at once. */
+void input_ps5_set(int gc, int src) {
+    if (gc < 0 || gc >= IN_PADS || src < 0 || src >= INPUT_PS5_SOURCES) return;
+    int was = g_padsrc[gc], now = k_ps5_src[src];
+    if (was == now) return;
+    if (now != PAD_NONE)
+        for (int i = 0; i < IN_PADS; i++)
+            if (i != gc && g_padsrc[i] == now) g_padsrc[i] = was;
+    g_padsrc[gc] = now;
+    controls_save();
+}
+
+void input_ps5_reset(void) {
+    memcpy(g_padsrc, k_padsrc_default, sizeof g_padsrc);
+    controls_save();
+}
+
+int input_ps5_is_default(void) { return !memcmp(g_padsrc, k_padsrc_default, sizeof g_padsrc); }
+#endif
+
 static int key_down(const Uint8* k, int in) { return g_key[in] != SDL_SCANCODE_UNKNOWN && k[g_key[in]]; }
 
 static void trigger(int port, int side, int v, uint8_t* analog, uint16_t* buttons, uint16_t click) {
@@ -346,8 +412,10 @@ void input_pump(void) {
     }
     /* the game's own L / R as the player mapped them (a controller's triggers, the keyboard's U / O by default)
      * switch tabs too, like L / R / ZL / ZR on the Switch */
+#ifndef SR_PS5  /* PS5: L1 / R1 only, so a remapped button (Settings > Controls) cannot switch pages */
     if ((g_ctl[0] && pad_mapped_down(g_ctl[0], IN_L)) || (k && key_down(k, IN_L))) ov |= OV_TAB_L;
     if ((g_ctl[0] && pad_mapped_down(g_ctl[0], IN_R)) || (k && key_down(k, IN_R))) ov |= OV_TAB_R;
+#endif
     /* the first input changes go to the log (bug reports: does a controller/F1 reach the game?) */
     static int logged;
     static uint16_t prev_btn[PORTS];

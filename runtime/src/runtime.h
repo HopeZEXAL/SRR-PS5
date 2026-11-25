@@ -147,6 +147,16 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame);
 int input_connected(int chan);  /* GameCube port 0-3 has a controller (port 0 always does) */
 /* SDL builds: row i of the button map (GameCube input, key, controller button); 0 past the end */
 int input_map_row(int i, const char** gc, const char** key, const char** pad);
+#ifdef SR_PS5
+/* the PS5 menu's button remapping (input_sdl.c): GameCube buttons 0-11 (A B X Y Z L R START, D-pad up down
+ * left right), each from one of the DualSense buttons k_input_ps5_names (the last is None) */
+enum { INPUT_GC_BUTTONS = 12, INPUT_PS5_SOURCES = 16 };
+extern const char* const k_input_ps5_names[INPUT_PS5_SOURCES];
+int input_ps5_source(int gc);
+void input_ps5_set(int gc, int src);
+void input_ps5_reset(void);
+int input_ps5_is_default(void);
+#endif
 void input_set_rumble(int chan, int motor);
 void input_script_init(void);                    /* SR_INPUT (input_script.c) */
 void input_script_apply(int chan, GcPad* out);
