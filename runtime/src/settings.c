@@ -54,7 +54,9 @@ const char* settings_framerate_name(int mode) {
 }
 
 #ifdef SR_PS5
-float settings_internal_scale(void) { return (float)g_settings.pc_scale; }  /* render_vk.c: 1x-4x (PS5 EFB at 4x) */
+/* render_vk.c: always 4x on the PS5 (2560x2112, about 4K's height; shrunk to fit a 1080p or 1440p output,
+ * which smooths the edges). The one Resolution setting picks the TV output (tv_res, ps5_vk.c). */
+float settings_internal_scale(void) { return 4.0f; }
 #else
 float settings_internal_scale(void) { return g_settings.resolution == RES_2X ? 2.0f : g_settings.resolution == RES_1_5X ? 1.5f : g_settings.resolution == RES_1_25X ? 1.25f : 1.0f; }
 #endif
