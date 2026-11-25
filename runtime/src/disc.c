@@ -44,7 +44,15 @@ size_t disc_read(uint64_t offset, void* dst, size_t n) {
  * disc (which pack holds which model); the copies stay on their machine unless they send them. */
 static void disc_dump(void) {
     const char* want = getenv("SR_DUMPFILES");
-    if (!want || !*want) return;
+    if (!want || !*want) {
+        /* or: an empty dump/ folder made by hand (easier than env.txt over FTP) takes the character and gear
+         * packs (PS*, PP*) and logs this session's disc reads */
+        struct stat st;
+        if (stat("dump", &st) != 0 || !S_ISDIR(st.st_mode)) return;
+        want = "PS*,PP*";
+        setenv("SR_DVDLOG", "1", 0);
+        rt_log("[disc] dump/ folder found: copying %s and logging disc reads", want);
+    }
 #ifdef _WIN32
     _mkdir("dump");
 #else
