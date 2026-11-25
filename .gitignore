@@ -132,3 +132,6 @@ sonicriders.prev[2-4].log
 
 # third-party reference texts kept locally only (not ours to redistribute)
 docs/local/
+
+# SRR-PS5: the title icon (HopeZEXAL's own art; a picture, so kept out of git; link_title.sh uses it)
+ps5/art/
