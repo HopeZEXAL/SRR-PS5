@@ -191,6 +191,7 @@ void settings_load(void) {
             else if (!strcmp(line, "light_g") && v >= 0 && v <= 255) g_settings.light_g = v;
             else if (!strcmp(line, "light_b") && v >= 0 && v <= 255) g_settings.light_b = v;
             else if (!strcmp(line, "tv_res") && v >= 0 && v < 6) g_settings.tv_res = v;
+            else if (!strcmp(line, "ss_board") && v >= 0 && v < 2) g_settings.ss_board = v;
 #endif
         }
         fclose(f);
@@ -317,7 +318,7 @@ void settings_apply(void) {
 #ifdef SR_PS5
     fprintf(f, "ps5_defaults=1\nlightbar=%d\nlight_r=%d\nlight_g=%d\nlight_b=%d\n", g_settings.lightbar,
             g_settings.light_r, g_settings.light_g, g_settings.light_b);
-    fprintf(f, "tv_res=%d\n", g_settings.tv_res);
+    fprintf(f, "tv_res=%d\nss_board=%d\n", g_settings.tv_res, g_settings.ss_board);
 #endif
     fclose(f);
 }

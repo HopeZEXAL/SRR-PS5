@@ -1005,6 +1005,15 @@ void tab_gameplay() {
               "unlocked."))
         settings_apply();
     note("Buy it in the Shop, then pick it for Sonic in Player Entry.");
+#ifdef SR_PS5
+    {
+        static const char* const boards[2] = {"Blue Star", "Blue Star II"};
+        if (choice_row("ssboard", "Super Sonic's board", "The board the Chaos Emerald gear's rider stands on, with its "
+                       "trails (Blue Star II has two). Looks only: the gear itself is unchanged. From the next race.",
+                       &g_settings.ss_board, boards, 2))
+            settings_apply();
+    }
+#endif
     heading("Races");
     if (check("Riders Plus", &g_settings.ring_cap_999,
               RP_DEFAULT ": a racer keeps collecting rings past 100, up to 999, and a hit from an opponent's "

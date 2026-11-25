@@ -21,10 +21,14 @@
 
 #include "runtime.h"
 
+size_t disc_read(uint64_t offset, void* dst, size_t n);
+
 #define MODS_BASE 0x60000000ull  /* past the 1.46 GB image; FST offsets are 32-bit */
 #define MAX_MODS 64
 
-typedef struct { uint64_t off, size; char path[512]; int logged; } VFile;
+/* mem: a file made in memory (board_swap.c), served while `alt` says so; otherwise the disc's own bytes at
+ * alt_off (the file's node is as large as the larger of the two; the packs carry their own size) */
+typedef struct { uint64_t off, size; char path[512]; int logged; const uint8_t* mem; uint32_t mem_size, alt_off, alt_size; } VFile;
 static VFile* g_vf;
 static size_t g_nvf, g_capvf;
 static uint64_t g_vend = MODS_BASE;
@@ -45,7 +49,7 @@ static int ieq(const char* a, const char* b) {
 }
 
 /* ---- the replacement list: disc path (lower case, '/'-separated) -> host file ---- */
-typedef struct { char disc[256]; char host[512]; uint64_t size; int mod; } Repl;
+typedef struct { char disc[256]; char host[512]; uint64_t size; int mod; const uint8_t* mem; uint32_t mem_size, alt_off, alt_size; } Repl;
 static Repl* g_repl;
 static size_t g_nrepl, g_caprepl;
 
@@ -55,6 +59,7 @@ static void add_repl(const char* disc, const char* host, uint64_t size, int mod)
             snprintf(g_repl[i].host, sizeof g_repl[i].host, "%s", host);
             g_repl[i].size = size;
             g_repl[i].mod = mod;
+            g_repl[i].mem = NULL;
             return;
         }
     if (g_nrepl == g_caprepl) {
@@ -63,6 +68,7 @@ static void add_repl(const char* disc, const char* host, uint64_t size, int mod)
         if (!g_repl) rt_fatal("out of memory (mods)");
     }
     Repl* r = &g_repl[g_nrepl++];
+    memset(r, 0, sizeof *r);
     snprintf(r->disc, sizeof r->disc, "%s", disc);
     snprintf(r->host, sizeof r->host, "%s", host);
     r->size = size;
@@ -217,6 +223,10 @@ static uint64_t vfile(const Repl* r) {
     v->off = g_vend;
     v->size = r->size;
     v->logged = 0;
+    v->mem = r->mem;
+    v->mem_size = r->mem_size;
+    v->alt_off = r->alt_off;
+    v->alt_size = r->alt_size;
     snprintf(v->path, sizeof v->path, "%s", r->host);
     g_vend = (g_vend + r->size + 0x7FFF) & ~0x7FFFull;  /* 32 KB aligned, as disc files are */
     return v->off;
@@ -244,6 +254,11 @@ static void copy_dir(const uint8_t* fst, const char* names, uint32_t first, uint
         for (size_t r = 0; r < g_nrepl; r++) {
             if (used[r] || !ieq(g_repl[r].disc, path)) continue;
             used[r] = 1;
+            if (g_repl[r].mem) {  /* made in memory: as large as the larger of it and the disc's own file */
+                g_repl[r].alt_off = be32(e + 4);
+                g_repl[r].alt_size = be32(e + 8);
+                if (g_repl[r].size < g_repl[r].alt_size) g_repl[r].size = g_repl[r].alt_size;
+            }
             if (ieq(nm, "_Main.rel")) {
                 rt_log("[mods] %s: _Main.rel cannot be replaced (its code is translated ahead of time); skipped",
                        g_names[g_repl[r].mod]);
@@ -277,13 +292,41 @@ static void copy_dir(const uint8_t* fst, const char* names, uint32_t first, uint
 }
 
 /* called by disc_open with the disc's FST: replaces it with the modded one when mods are active */
+static int replaced_by_mod(const char* disc) {
+    for (size_t r = 0; r < g_nrepl; r++)
+        if (ieq(g_repl[r].disc, disc)) return 1;
+    return 0;
+}
+
+/* board_swap.c: Super Sonic on Blue Star II, built from the disc at start-up */
+uint8_t* board_swap_build(const char* pack, const char* donor, size_t* out_n);
+int board_swap_wanted(void);
+static void add_board_swap(void) {
+    static const char* const packs[2][2] = {{"PP18", "PS07"}, {"PP18M", "PS07M"}};
+    for (int i = 0; i < 2; i++) {
+        if (replaced_by_mod(packs[i][0])) {
+            rt_log("[board] %s comes from a mod: Super Sonic's board option leaves it alone", packs[i][0]);
+            continue;
+        }
+        size_t n = 0;
+        uint8_t* p = board_swap_build(packs[i][0], packs[i][1], &n);
+        if (!p) continue;
+        add_repl(packs[i][0], "(Super Sonic's board, built at start-up)", n, -1);
+        Repl* r = &g_repl[g_nrepl - 1];
+        r->mem = p;
+        r->mem_size = (uint32_t)n;
+    }
+}
+
 void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
     const char* base = platform_mods_dir();
     struct stat st;
-    if (!base || stat(base, &st) != 0 || !S_ISDIR(st.st_mode)) return;
+    if (!base || stat(base, &st) != 0 || !S_ISDIR(st.st_mode)) base = NULL;
+    if (base) {
     snprintf(g_base, sizeof g_base, "%s", base);
     read_order(base);
-    for (int m = 0; m < g_nmods; m++) {
+    }
+    for (int m = 0; base && m < g_nmods; m++) {
         char p[512], name[128], author[128], version[64], game[16];
         snprintf(p, sizeof p, "%s/%s/mod.ini", base, g_names[m]);
         ini_value(p, "name", name, sizeof name);
@@ -304,6 +347,7 @@ void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
         rt_log("[mods] %s %s: \"%s\"%s%s%s%s, %zu files", g_on[m] ? "on " : "off", g_names[m], *name ? name : g_names[m],
                *version ? " v" : "", version, *author ? " by " : "", author, g_nrepl - before);
     }
+    add_board_swap();
     if (!g_nrepl) return;
     const uint8_t* fst = *fst_io;
     uint32_t n = be32(fst + 8);
@@ -313,7 +357,8 @@ void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
     copy_dir(fst, names, 1, n, "", 0, used);
     g_nodes[0].next = (uint32_t)g_nnodes;
     for (size_t r = 0; r < g_nrepl; r++)
-        if (!used[r]) rt_log("[mods] %s: %s not added (its folder is not on the disc)", g_names[g_repl[r].mod], g_repl[r].disc);
+        if (!used[r]) rt_log("[mods] %s: %s not added (its folder is not on the disc)",
+                             g_repl[r].mod >= 0 ? g_names[g_repl[r].mod] : "(built in)", g_repl[r].disc);
     free(used);
     /* encode: entries, then the name table */
     size_t names_len = 0;
@@ -356,6 +401,16 @@ size_t mods_read(uint64_t off, void* dst, size_t n) {
         if (!g_vf[i].logged) {  /* the first read of each mod file goes to the log (a mod's files really used?) */
             g_vf[i].logged = 1;
             rt_log("[mods] the game reads %s", v->path);
+        }
+        if (v->mem) {  /* made in memory: it, or the disc's own file, as the option says at this read */
+            int use = board_swap_wanted();
+            uint32_t have = use ? v->mem_size : v->alt_size;
+            uint64_t t2 = to < have ? to : have;
+            if (from < t2) {
+                if (use) memcpy(out + (v->off + from - off), v->mem + from, (size_t)(t2 - from));
+                else disc_read(v->alt_off + from, out + (v->off + from - off), (size_t)(t2 - from));
+            }
+            continue;
         }
         if (g_open_i != i) {
             if (g_open) fclose(g_open);
