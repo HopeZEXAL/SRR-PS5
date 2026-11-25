@@ -43,6 +43,7 @@ typedef struct Settings {
     int no_ring_drain;  /* cheat: a player's Super Sonic never loses rings (game_levels.c); off online */
     int lightbar;       /* PS5: the light bar with one controller (LB_*, platform/ps5/ps5_lightbar.h) */
     int light_r, light_g, light_b;  /* PS5: its colour for LB_CUSTOM */
+    int tv_res;         /* PS5: the TV output: 0 Auto (the largest mode), 1 4K, 2 1440p, 3 1080p (ps5_vk.c) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

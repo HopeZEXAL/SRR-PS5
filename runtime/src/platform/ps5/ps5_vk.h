@@ -15,9 +15,14 @@ extern "C" {
 void ps5_vk_load(void);
 /* the instance extensions a display swapchain needs (VK_KHR_surface, VK_KHR_display); returns the count */
 unsigned ps5_vk_instance_extensions(const char** out, unsigned max);
-/* the first display, plane 0, in the mode SR_PS5_MODE=WxH asks for (default 1920x1080, else the first);
- * w and h get the mode's size. 0 on failure (logged). */
+/* the first display, plane 0, in the mode of the TV output setting (g_settings.tv_res: Auto = the largest
+ * mode, or 4K / 1440p / 1080p, the largest when the TV lacks it; SR_PS5_MODE=WxH overrides); w and h get the
+ * mode's size. 0 on failure (logged). */
 int ps5_vk_create_surface(VkInstance inst, VkPhysicalDevice pd, VkSurfaceKHR* surf, int* w, int* h);
+/* 1 when the TV output setting changed since the surface was made (render_vk.c then makes it again) */
+int ps5_vk_mode_changed(void);
+/* the size of the mode in use (0 x 0 before the first) */
+void ps5_vk_mode_size(int* w, int* h);
 
 #ifdef __cplusplus
 }

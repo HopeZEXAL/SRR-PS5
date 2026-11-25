@@ -25,6 +25,7 @@
 #include "settings.h"
 #ifdef SR_PS5
 #include "platform/ps5/ps5_lightbar.h"
+extern "C" void ps5_vk_mode_size(int* w, int* h);
 #endif
 #ifdef __SWITCH__
 #include <switch.h>
@@ -784,12 +785,21 @@ void ps5_page_display() {
     {
         static const char* const names[4] = {"1x  (640x528)", "2x  (1280x1056)", "3x  (1920x1584)", "4x  (2560x2112)"};
         int i = g_settings.pc_scale - 1;
-        if (choice_row("scale", "Resolution", "The size the game is drawn at. Above your TV's size it is shrunk to fit: "
+        if (choice_row("scale", "Game resolution", "The size the game is drawn at. Above the TV output it is shrunk to fit: "
                                               "sharper, with smoother edges. 4x is the sharpest.",
                        &i, names, 4)) {
             g_settings.pc_scale = i + 1;
             settings_apply();
         }
+    }
+    {
+        static const char* const names[4] = {"Auto", "4K  (3840x2160)", "1440p  (2560x1440)", "1080p  (1920x1080)"};
+        int w = 0, h = 0;
+        ps5_vk_mode_size(&w, &h);
+        char desc[200];
+        snprintf(desc, sizeof desc, "The picture the PS5 sends to your TV. Auto: the largest your TV takes. "
+                 "If the TV lacks the size you pick, Auto is used. Now: %d x %d.", w, h);
+        if (choice_row("tvres", "TV output", desc, &g_settings.tv_res, names, 4)) settings_apply();
     }
     heading("Picture");
     if (number_row("sharp", "Sharpness (AMD FSR 1)", "Sharpens the final picture. Best left off at 3x and 4x.",

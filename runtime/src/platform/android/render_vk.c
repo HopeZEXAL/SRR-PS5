@@ -1566,6 +1566,19 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
 /* ---------------------------------------------------------------- presentation */
 static int acquire(void) {
     if (g_swap_idx >= 0) return 1;
+#ifdef SR_PS5
+    if (ps5_vk_mode_changed()) {  /* the TV output setting changed: a surface in the new mode */
+        swap_destroy();
+        if (g_surf) vkDestroySurfaceKHR(g_inst, g_surf, NULL);
+        g_surf = VK_NULL_HANDLE;
+        if (!surface_make()) {
+            g_surf = VK_NULL_HANDLE;
+            return 0;
+        }
+        g_swap_bad = 1;
+    }
+    if (!g_surf && !surface_make()) return 0;
+#endif
     if (g_swap_bad || !g_swap) {
         if (!swap_recreate()) return 0;
     }
