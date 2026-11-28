@@ -193,12 +193,12 @@ static void crash_signal(int sig, siginfo_t* si, void* uctx) {
 #ifdef __ANDROID__
     __android_log_write(ANDROID_LOG_FATAL, "sonicriders", crash_buf);
 #endif
-    fflush(stderr);
+    rt_log_flush();
     write(fileno(stderr), crash_buf, (size_t)crash_len);
     if (g_ppc_trace) cpu_dump_trace();
     mmio_dump();
     sched_dump();
-    fflush(stderr);
+    rt_log_flush();
     if (si->si_code <= 0) raise(sig);  /* sent (kill, abort): a fault would not come back on return */
 }
 
@@ -689,7 +689,7 @@ static void system_info(char* out, size_t n) {
     (void)k;
 }
 int platform_bug_report(char* name, size_t n) {
-    fflush(stderr);
+    rt_log_flush();
     time_t t = time(NULL);
     strftime(name, n, "bug-report-%Y%m%d-%H%M%S.zip", localtime(&t));
     FILE* z = fopen(name, "wb");

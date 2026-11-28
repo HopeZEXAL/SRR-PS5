@@ -32,7 +32,7 @@ static int watchdog(void* arg) {
     cpu_dump_trace();
     mmio_dump();
     sched_dump();
-    fflush(stderr);
+    rt_log_flush();
     _Exit(3);
 }
 
@@ -71,7 +71,7 @@ static int watch_thread(void* arg) {
                        mem_r32(a + 12), mem_r32(a + 16), mem_r32(a + 20), mem_r32(a + 24), mem_r32(a + 28));
             cpu_dump_trace();
             sched_dump();
-            fflush(stderr);
+            rt_log_flush();
             return 0;
         }
         last = v;
@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
         FILE* f = fopen(disc, "rb");
         if (!f) {
             rt_log("[ios] no disc image in Documents or Documents/baserom");
-            fflush(stderr);
+            rt_log_flush();
             ios_message( "Sonic Riders needs your disc image",
                 "Copy your own Sonic Riders (USA) disc image (.iso, 1.4 GB) into this app's folder, then open the game again.\n\n"
                 "From a Mac: connect the device, open it in Finder, Files tab, and drag the .iso onto Sonic Riders.\n"
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
                                          s2.st_mtimespec.tv_nsec != s1.st_mtimespec.tv_nsec)) {
                 rt_log("[ios] the disc image is still being written (%lld -> %lld bytes)", (long long)s1.st_size,
                        (long long)s2.st_size);
-                fflush(stderr);
+                rt_log_flush();
                 ios_message("The disc image is still copying",
                     "Your disc image is still being copied to this device.\n\n"
                     "Wait until Finder has finished (its progress circle is gone), then open the game again.");
@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
         }
         if (size >= 0 && size < 1459978240LL) {
             rt_log("[ios] the disc image is only %lld bytes (a full one: 1459978240)", size);
-            fflush(stderr);
+            rt_log_flush();
             ios_message( "The disc image is incomplete",
                 "Your disc image is smaller than a full Sonic Riders (USA) disc (1.4 GB).\n\n"
                 "If it is still being copied, wait until Finder has finished, then open the game again. Otherwise "
