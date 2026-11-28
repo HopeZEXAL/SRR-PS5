@@ -1447,6 +1447,9 @@ static void efb_copy(uint32_t v) {
                        "card file writes %u", g_frames, total, total - disc - tex - wait - drw - idle, idle, drw, disc,
                        (di_bytes_read() - disc_b0) >> 10, dec - dec0, (decb - decb0) >> 10, tex, wait,
                        exi_card_file_writes() - card0);
+#ifdef SR_PS5
+                { void profile_hitch_report(uint64_t since); profile_hitch_report(last); }
+#endif
             }
             last = now;
             tex0 = g_tex_total;

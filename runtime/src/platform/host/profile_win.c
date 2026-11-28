@@ -129,6 +129,70 @@ void profile_dump(void) {
     fclose(f);
     rt_log("[profile] %lld samples written to %s (tools/profile_report.py)", (long long)g_samples, out);
 }
+#elif defined(SR_PS5)
+/* PS5 hitch profiler (2026-11-28): a thread samples g_ppc_cur_fn (the guest function entered last on the
+ * game core, or a PROF_* tag, ppc.h) every millisecond into a 4 s ring; when a frame takes over 50 ms,
+ * gx_render.c's [hitch] line is followed by the functions the game core was in during that frame. A sample
+ * is charged to the last function entered, so it names a callee or the loop's own function: enough to see
+ * which guest code a long frame went to. */
+#include <time.h>
+#include "ppc.h"
+#define HP_RING 4096u
+static struct { uint32_t fn, lr; uint64_t t; } g_hp[HP_RING];
+static volatile uint32_t g_hp_n;
+
+static int hp_thread(void* arg) {
+    (void)arg;
+    struct timespec ts = {0, 1000000};
+    for (;;) {
+        nanosleep(&ts, NULL);
+        uint32_t fn = g_ppc_cur_fn, lr = fn >= 0xF0000000u ? 0 : g_ppc_cur_lr;
+        uint32_t i = g_hp_n % HP_RING;
+        g_hp[i].fn = fn;
+        g_hp[i].lr = lr;
+        g_hp[i].t = rt_ticks();
+        __atomic_store_n(&g_hp_n, g_hp_n + 1, __ATOMIC_RELEASE);
+    }
+    return 0;
+}
+
+/* gx_render.c, after a [hitch] line: where the game core was since `since` (rt_ticks) */
+void profile_hitch_report(uint64_t since) {
+    static struct { uint32_t fn, lr, count; } top[64];
+    int nt = 0;
+    uint32_t total = 0, end = __atomic_load_n(&g_hp_n, __ATOMIC_ACQUIRE);
+    for (uint32_t k = 0; k < HP_RING && k < end; k++) {
+        uint32_t i = (end - 1 - k) % HP_RING;
+        if (g_hp[i].t < since) break;
+        total++;
+        int j = 0;
+        while (j < nt && !(top[j].fn == g_hp[i].fn && top[j].lr == g_hp[i].lr)) j++;
+        if (j == nt) {
+            if (nt == 64) continue;
+            top[nt].fn = g_hp[i].fn;
+            top[nt].lr = g_hp[i].lr;
+            top[nt++].count = 0;
+        }
+        top[j].count++;
+    }
+    if (!total) return;
+    char line[400];
+    int n = snprintf(line, sizeof line, "[hitch]   game core (%u samples):", total);
+    for (int r = 0; r < 6; r++) {
+        int b = -1;
+        for (int j = 0; j < nt; j++)
+            if (top[j].count && (b < 0 || top[j].count > top[b].count)) b = j;
+        if (b < 0) break;
+        n += snprintf(line + n, sizeof line - n, " %08X<%08X %.0f%%", top[b].fn, top[b].lr, 100.0 * top[b].count / total);
+        top[b].count = 0;
+        if (n >= (int)sizeof line - 40) break;
+    }
+    rt_log("%s", line);
+}
+
+void profile_register_thread(void) {}
+void profile_start(void) { rt_thread_start(hp_thread, NULL); }
+void profile_dump(void) {}
 #else
 void profile_register_thread(void) {}
 void profile_start(void) {}
