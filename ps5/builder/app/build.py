@@ -8,8 +8,8 @@ the disc image itself is what the game reads on the console.
 
   build.py DISC OUTPUT [--jobs N] [--keep-work] [--skip-data]
 
-DISC is the disc image: a 1:1 .iso of Sonic Riders (USA, GXEE8P revision 0),
-or Dolphin's .rvz/.wia of it (turned back into that .iso). OUTPUT gets:
+DISC is the disc image: a 1:1 .iso of Sonic Riders (USA, GXEE8P revision 0)
+(an .rvz is converted to .iso in Dolphin first). OUTPUT gets:
   OUTPUT/PPSA48221/   install it as a homebrew title
   OUTPUT/srr-ps5/     copy it to /data/srr-ps5 on the console
 Progress goes to stdout as "STEP n/5 text" and "PERCENT p" lines (gui.py reads them).
@@ -92,31 +92,13 @@ def sha1_with_progress(path, start, end):
 
 
 def check_disc(disc, baserom, log):
-    """The disc as a 1:1 ISO in srr-ps5/baserom (the game reads it there on the console). An ISO is checked
-    and copied; an RVZ/WIA is converted straight into place (rvz2iso.py checks the result's SHA-1)."""
-    baserom.mkdir(parents=True, exist_ok=True)
+    """The disc as a 1:1 ISO in srr-ps5/baserom (the game reads it there on the console): checked and copied.
+    Compressed images (RVZ and the like) are refused; Dolphin converts them to ISO."""
     with open(disc, 'rb') as f:
         head = f.read(8)
-    if head[:4] in (b'RVZ\x01', b'WIA\x01'):
-        target = baserom / 'Sonic Riders (USA).iso'
-        args = python_script('rvz2iso.py', disc, target, '--sha1', ISO_SHA1)
-        zstd = HERE / 'python-packages'
-        if zstd.is_dir():
-            args += ['--zstd-dir', zstd]
-        with open(log, 'a', encoding='utf-8', errors='replace') as out:
-            out.write('$ ' + ' '.join(map(str, args)) + '\n')
-            process = subprocess.Popen([str(a) for a in args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       text=True, **NO_WINDOW)
-            for line in process.stdout:
-                out.write(line)
-                # rvz2iso prints "  NN% (MMM MB)" lines
-                token = line.split()[0] if line.split() else ''
-                if token.endswith('%') and token[:-1].isdigit():
-                    percent(float(token[:-1]))
-            if process.wait() != 0:
-                raise SystemExit('Converting the RVZ/WIA image failed. A clean dump of Sonic Riders (USA) is needed '
-                                 f'(an RVZ made with "Remove Junk Data" does not work either); see {log}')
-        return target
+    if head[:4] in (b'RVZ\x01', b'WIA\x01') or head[:4] in (b'CISO', b'\x01\xC0\x0B\xB1'):
+        raise SystemExit('This is a compressed image (RVZ, WIA, CISO or GCZ); the builder needs a plain .iso. '
+                         'Convert it in Dolphin: right-click the game, "Convert File...", format ISO.')
     if head[:6] != b'GXEE8P':
         raise SystemExit(f'This is not Sonic Riders (USA): the disc ID is {head[:6]!r}, GXEE8P is needed.')
     if head[7] != 0:
@@ -124,6 +106,7 @@ def check_disc(disc, baserom, log):
     if disc.stat().st_size != ISO_SIZE or sha1_with_progress(disc, 0, 50) != ISO_SHA1:
         raise SystemExit('The image does not match the known-good dump. A clean 1:1 dump (Redump: "Sonic Riders '
                          '(USA) (En,Ja,Fr,De,Es,It)") is needed; trimmed, modified or CISO/GCZ images do not work.')
+    baserom.mkdir(parents=True, exist_ok=True)
     target = baserom / disc.name
     for old in baserom.glob('*.iso'):
         if old.name != target.name:

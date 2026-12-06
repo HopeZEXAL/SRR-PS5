@@ -20,9 +20,10 @@ image on the console.
    Then start "Sonic Riders (PS5)". Hold the touchpad button for the menu.
 
 The disc image must be a clean 1:1 dump of Sonic Riders (USA), GXEE8P
-revision 0 (Redump: "Sonic Riders (USA) (En,Ja,Fr,De,Es,It)"), as a .iso or
-as Dolphin's .rvz / .wia (turned back into the .iso for you). Trimmed or
-modified images, and RVZ files made with "Remove Junk Data", do not work.
+revision 0 (Redump: "Sonic Riders (USA) (En,Ja,Fr,De,Es,It)"), as a .iso.
+Got an .rvz (or .wia / .gcz / .ciso)? Convert it in Dolphin first: right-click
+the game, "Convert File...", format ISO. Trimmed or modified images do not
+work.
 
 Texture packs (optional): HD packs made for Dolphin work. Download one, then
 press "Add texture pack..." and pick the .zip, .7z or .rar (or an unpacked

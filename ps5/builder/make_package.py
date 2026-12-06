@@ -8,7 +8,7 @@ OUT/SRR-PS5-Builder/ gets:
   SRR-PS5-Builder.exe   starts builder/gui.py with python/pythonw.exe (builder/host/launcher.c)
   python/               Python for Windows (python-build-standalone, with tkinter)
   builder/              build.py, gui.py; recomp/ (the recompiler and its configuration, extract_iso.py,
-                        rvz2iso.py); runtime/ (everything but the game code, compiled: libsrr_runtime.a, SDL,
+                        ); runtime/ (everything but the game code, compiled: libsrr_runtime.a, SDL,
                         RADV, the payload SDK's headers and libraries, the link recipe); title/PPSA48221 (the title
                         without eboot.bin); tools/ (clang, ld.lld, llvm-readelf, ps5-native-tool)
   README.txt, CREDITS.txt
@@ -25,7 +25,6 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 TITLE_ID = 'PPSA48221'
@@ -56,7 +55,6 @@ def main():
     ap.add_argument('--llvm-win', type=Path, required=True)
     ap.add_argument('--llvm-mingw', type=Path, required=True)
     ap.add_argument('--native-tool-exe', type=Path, help='ps5-native-tool for Windows (PS5_Vulkan tooling/native)')
-    ap.add_argument('--zstandard', type=Path, help='zstandard wheel for Python 3.12 on Windows (RVZ images)')
     ap.add_argument('--ps5-vulkan', type=Path, required='PS5_VULKAN' not in os.environ,
                     default=Path(os.environ.get('PS5_VULKAN', '.')))
     ap.add_argument('--sdl-ps5', type=Path, required='SDL_PS5' not in os.environ,
@@ -116,7 +114,7 @@ def main():
     # ---- the recompiler, its configuration and the disc tools ----
     rc = b / 'recomp'
     shutil.copytree(ROOT / 'tools/recomp', rc / 'recomp', ignore=shutil.ignore_patterns('__pycache__'))
-    for f in ('tools/gcbin.py', 'tools/extract_iso.py', 'tools/rvz2iso.py', 'ps5/weak_zero.py'):
+    for f in ('tools/gcbin.py', 'tools/extract_iso.py', 'ps5/weak_zero.py'):
         shutil.copy(ROOT / f, rc)
     shutil.copytree(ROOT / 'config/GXEE8P', rc / 'config/GXEE8P')
 
@@ -169,9 +167,6 @@ def main():
         print('warning: no --native-tool-exe; the package cannot sign the title until it is added', file=sys.stderr)
     with tarfile.open(a.python_win) as tf:
         tf.extractall(pkg, filter='data')  # python/
-    if a.zstandard:
-        with zipfile.ZipFile(a.zstandard) as z:
-            z.extractall(b / 'python-packages')
     mingw = a.llvm_mingw / 'bin'
     from PIL import Image  # the window's icon, from HopeZEXAL's icon (ps5/art/icon.png, not in git)
     icon = ROOT / 'ps5/art/icon.png'

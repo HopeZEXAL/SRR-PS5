@@ -68,7 +68,7 @@ class App:
         form.pack(fill='x', padx=24, pady=10)
         self.disc = tk.StringVar()
         self.output = tk.StringVar(value=str(Path.home() / 'Desktop' / 'SRR-PS5'))
-        for row, (title, var, pick) in enumerate((('Disc image (.iso / .rvz)', self.disc, self.pick_disc),
+        for row, (title, var, pick) in enumerate((('Disc image (.iso)', self.disc, self.pick_disc),
                                                   ('Output folder', self.output, self.pick_output))):
             label(form, title, 10, SOFT).grid(row=row, column=0, sticky='w', padx=(14, 8), pady=8)
             tk.Entry(form, textvariable=var, bg=NAVY, fg=TEXT, insertbackground=TEXT, relief='flat',
@@ -104,7 +104,7 @@ class App:
 
     def pick_disc(self):
         path = filedialog.askopenfilename(title='Your Sonic Riders (USA) disc image',
-                                          filetypes=[('Disc image', '*.iso *.rvz *.wia'), ('All files', '*.*')])
+                                          filetypes=[('Disc image', '*.iso'), ('All files', '*.*')])
         if path:
             self.disc.set(path)
 
@@ -121,7 +121,7 @@ class App:
     def start(self):
         disc, output = self.disc.get().strip(), self.output.get().strip()
         if not disc or not Path(disc).is_file():
-            messagebox.showerror('Builder', 'Pick your disc image (.iso or .rvz) first.')
+            messagebox.showerror('Builder', 'Pick your disc image (.iso) first.')
             return
         if not output:
             messagebox.showerror('Builder', 'Pick an output folder.')
