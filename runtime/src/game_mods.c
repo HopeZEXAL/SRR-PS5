@@ -20,8 +20,6 @@ void game_mods_frame(void) {
     mods_apply_frame();  /* Gecko codes from mods (mods_data.c) */
     void board_swap_frame(void);
     board_swap_frame();  /* Super Sonic's board: the Chaos Emerald gear's trails (board_swap.c) */
-    void save_watch_frame(void);
-    save_watch_frame();  /* research, when turned on in the menu: changes to the save data, to the log (save_watch.c) */
     /* the Chaos Emerald gear unlocked: its status byte kept "owned" as the save loads */
     if (g_settings.chaos_emerald && ld8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD) == 0)
         st8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD, 2);
