@@ -135,3 +135,6 @@ docs/local/
 
 # SRR-PS5: the title icon (HopeZEXAL's own art; a picture, so kept out of git; link_title.sh uses it)
 ps5/art/
+
+# the builder icon is made from ps5/art/icon.png by make_package.py
+ps5/builder/host/app.ico

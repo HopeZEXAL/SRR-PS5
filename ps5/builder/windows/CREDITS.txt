@@ -1,0 +1,62 @@
+Credits and licences
+====================
+
+SRR-PS5 is a port of another project to the PS5. Most of the work behind it
+is theirs. Each licence's full text is in licenses\.
+
+sonic-riders-recomp
+-------------------
+The game this port runs: a static recompilation of Sonic Riders (GameCube)
+by teclilla18 and contributors:
+  https://github.com/teclilla18/sonic-riders-recomp
+Mozilla Public License 2.0 (licenses\sonic-riders-recomp-MPL-2.0.txt). This
+port is MPL-2.0 too.
+
+sonic-riders-recomp credits, and builds on:
+  SwitchWakerHD and ZeldaWWHDRecomp: the approach, and the PowerPC to C
+    translator it forks (MPL-2.0).
+  Dolphin: hardware documentation and behaviour reference (no Dolphin code
+    is included).
+  decomp-toolkit (encounter): analysis of the game's executables.
+  AMD FidelityFX Super Resolution 1 (MIT): sharpening and upscaling.
+  gamemasterplc's 16:9 Gecko code: the idea behind the widescreen option.
+
+The PS5 side
+------------
+PS5_Vulkan by Mihawk-99, built on ps5-native-app-boilerplate by
+  BlackBearReloaded: RADV (Mesa's Vulkan driver) for the PS5, the title
+  converter and signer, and the generated libc.prx. GNU GPL v3
+  (licenses\PS5_Vulkan.txt).
+  https://github.com/mihawk-99/PS5_Vulkan
+PS5_Mesa by Mihawk-99, on Mesa (Mesa contributors, freedesktop.org, with
+  AMD's AddrLib): the graphics driver. MIT and others (licenses\Mesa\).
+PS5_PayloadSDK by Mihawk-99, on the ps5-payload-dev SDK by John Törnblom
+  (with Aleksei Kulaev): the PS5 toolchain, headers and platform layer.
+  GNU GPL v3.
+SDL 2 (Sam Lantinga and contributors), with its PS5 port by John Törnblom
+  (ps5-payload-dev): controller and audio. zlib licence (licenses\SDL2.txt).
+
+Libraries in the game
+---------------------
+Dear ImGui (Omar Cornut) .......... MIT          licenses\imgui.txt
+volk (Arseny Kapoulkine) .......... MIT          licenses\volk.txt
+DejaVu fonts (DejaVu team) ........ free licence licenses\DejaVu\
+
+The builder
+-----------
+LLVM / Clang 18 (LLVM project) .... Apache 2.0 with LLVM exception
+                                                 licenses\LLVM.txt
+Python 3.12 (Python Software Foundation), from python-build-standalone
+  (Astral) ........................ PSF licence  licenses\Python.txt
+llvm-mingw (Martin Storsjö): builds the builder's launcher.
+
+Art
+---
+Title icon by HopeZEXAL.
+
+Made with AI
+------------
+This port was "vibe-coded": nearly all of its code was written by Claude
+(Anthropic's AI model), directed and tested on a real PS5 by HopeZEXAL.
+
+Sonic Riders is (c) SEGA. This project is not affiliated with SEGA or Sony.
