@@ -1,4 +1,6 @@
-# SRR-PS5: Sonic Riders for PS5
+# SRR-PS5: building the port
+
+For players: the [README](../README.md) (the Windows builder). This page is for working on the port.
 
 A port of [sonic-riders-recomp](https://github.com/teclilla18/sonic-riders-recomp) (by teclilla18) to the
 PlayStation 5, as a homebrew title for a jailbroken console. Everything outside `ps5/`, `tools/ps5_build.py`
@@ -20,8 +22,8 @@ combination, with:
 - **RADV linked into the title** ([PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan)); there is no Vulkan
   loader, so every function comes through volk from RADV's `vk_icdGetInstanceProcAddr`
   (`runtime/src/platform/ps5/ps5_vk.c`);
-- **the screen through `VK_KHR_display`** (VideoOut), as in FRR-PS5; 1920x1080 by default,
-  `SR_PS5_MODE=WxH` in `env.txt` for another mode;
+- **the screen through `VK_KHR_display`** (VideoOut), as in FRR-PS5, in the mode the menu's Resolution setting
+  picks (`ps5_vk.c`);
 - **SDL 2 for the PS5** ([ps5-payload-dev/SDL](https://github.com/ps5-payload-dev/SDL)) for the controller and
   audio, no window;
 - **files in `/data/srr-ps5`**: `baserom/<image>.iso`, `saves/`, `mods/`, `env.txt`, `sonicriders.log`.
@@ -40,7 +42,13 @@ combination, with:
 On the console: copy `PPSA48221` to `/data/homebrew/` (ShadowMountPlus shows it on the home screen) and your
 disc image to `/data/srr-ps5/baserom/`. Never share the built title: it contains generated game code.
 
-Planned: a Windows builder (like FRR-PS5's) that does all of this from the disc image.
+## The Windows builder
+
+`ps5/builder/app` is the builder (`build.py` does the work, `gui.py` is the window, `texpack.py` adds texture
+packs, `art.py` the title pictures). `ps5/builder/make_package.py` puts the Windows package together after a
+`ninja` build: the runtime compiled without the generated game code, the payload SDK's headers and libraries,
+RADV, SDL, Clang/LLD and Python for Windows, `ps5-native-tool.exe` and `bc7enc.exe`. The package checks
+itself for game-derived files.
 
 ## Licence
 
