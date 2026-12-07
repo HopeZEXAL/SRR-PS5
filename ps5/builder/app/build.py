@@ -6,13 +6,18 @@ your own Sonic Riders disc image. Nothing from the game is in this builder:
 the game code is recompiled here from your disc's main.dol and _Main.rel, and
 the disc image itself is what the game reads on the console.
 
-  build.py DISC OUTPUT [--jobs N] [--keep-work] [--skip-data]
+  build.py DISC OUTPUT [--jobs N] [--keep-work] [--skip-data] [--fresh]
+           [--icon IMAGE [--icon-crop X,Y,W,H]] [--background IMAGE [--background-crop X,Y,W,H]]
 
 DISC is the disc image: a 1:1 .iso of Sonic Riders (USA, GXEE8P revision 0)
 (an .rvz is converted to .iso in Dolphin first). OUTPUT gets:
   OUTPUT/PPSA48221/   install it as a homebrew title
   OUTPUT/srr-ps5/     copy it to /data/srr-ps5 on the console
 Progress goes to stdout as "STEP n/5 text" and "PERCENT p" lines (gui.py reads them).
+
+A build that stops keeps its work folder (OUTPUT/srr-build-work), and the next build from the same disc with
+the same builder carries on from there: finished steps are skipped and compiled files kept. --fresh starts
+over. --icon / --background: the player's own pictures for the title (art.py), cut to the crop given.
 
 The steps are the ones of the Linux build (configure.py --target ps5 and
 ps5/link_title.sh), with the runtime already compiled: runtime/lib holds
@@ -91,7 +96,7 @@ def sha1_with_progress(path, start, end):
     return h.hexdigest()
 
 
-def check_disc(disc, baserom, log):
+def check_disc(disc, baserom, log, copy=True):
     """The disc as a 1:1 ISO in srr-ps5/baserom (the game reads it there on the console): checked and copied.
     Compressed images (RVZ and the like) are refused; Dolphin converts them to ISO."""
     with open(disc, 'rb') as f:
@@ -106,6 +111,8 @@ def check_disc(disc, baserom, log):
     if disc.stat().st_size != ISO_SIZE or sha1_with_progress(disc, 0, 50) != ISO_SHA1:
         raise SystemExit('The image does not match the known-good dump. A clean 1:1 dump (Redump: "Sonic Riders '
                          '(USA) (En,Ja,Fr,De,Es,It)") is needed; trimmed, modified or CISO/GCZ images do not work.')
+    if not copy:
+        return disc  # --skip-data: read where it is
     baserom.mkdir(parents=True, exist_ok=True)
     target = baserom / disc.name
     for old in baserom.glob('*.iso'):
@@ -154,15 +161,27 @@ def compile_code(sources, gen, objects, jobs, log):
     base = [str(a) for a in clang_args(gen)]
     # the biggest files first, so the last ones to finish are small
     sources = sorted(sources, key=lambda s: -s.stat().st_size)
-    done = 0
 
     def one(source):
         out = objects / (source.stem + '.o')
-        result = subprocess.run([clang, *base, '-c', str(source), '-o', str(out)],
+        # written under another name and renamed when complete, so a file left by a stopped build is never taken
+        # for a finished one
+        partial = objects / (source.stem + '.o.part')
+        result = subprocess.run([clang, *base, '-c', str(source), '-o', str(partial)],
                                 capture_output=True, text=True, **NO_WINDOW)
+        if result.returncode == 0:
+            os.replace(partial, out)
         return source, out, result
 
     outputs = []
+    # kept from a build that stopped part-way through this step
+    for source in [s for s in sources if (objects / (s.stem + '.o')).is_file()]:
+        outputs.append(objects / (source.stem + '.o'))
+        sources.remove(source)
+    done = len(outputs)
+    total = done + len(sources)
+    if done:
+        percent(done * 100 / total)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for future in as_completed([pool.submit(one, s) for s in sources]):
             source, out, result = future.result()
@@ -172,7 +191,7 @@ def compile_code(sources, gen, objects, jobs, log):
                 raise SystemExit(f'compiling {source.name} failed; see {log}')
             outputs.append(out)
             done += 1
-            percent(done * 100 / len(sources))
+            percent(done * 100 / total)
     return sorted(outputs)
 
 
@@ -231,6 +250,70 @@ def link_title(objects, work, title, log):
     percent(100)
 
 
+def title_pictures(args, title, log):
+    """The player's own icon and background, if they chose any (art.py)."""
+    import art
+    for kind in art.KINDS:
+        source = getattr(args, kind['name'])
+        if not source:
+            continue
+        crop = getattr(args, kind['name'] + '_crop')
+        try:
+            from PIL import Image, ImageOps
+            with Image.open(source) as image:
+                width, height = ImageOps.exif_transpose(image).size
+            box = [int(v) for v in crop.split(',')] if crop else art.fit_box(width, height, kind['size'][0] / kind['size'][1])
+            art.render(source, box, kind['size'], title / 'sce_sys' / kind['file'])
+            with open(log, 'a', encoding='utf-8') as out:
+                out.write(f'{kind["title"]}: {source} {box}\n')
+        except Exception as error:
+            raise SystemExit(f'the {kind["title"].lower()} could not be made from {source}: {error}')
+
+
+# ---- carrying on after a build that stopped ----
+def builder_fingerprint():
+    """What the builder is made of: a new or changed builder starts over."""
+    digest = hashlib.sha256()
+    for path in sorted(HERE.rglob('*')):
+        if path.is_file() and '__pycache__' not in path.parts:
+            info = path.stat()
+            digest.update(f'{path.relative_to(HERE).as_posix()}\0{info.st_size}\0{int(info.st_mtime)}\n'.encode())
+    return digest.hexdigest()
+
+
+def disc_identity(disc):
+    info = disc.stat()
+    return {'path': str(disc), 'size': info.st_size, 'modified': int(info.st_mtime)}
+
+
+class Progress:
+    """The steps finished so far, in OUTPUT/srr-build-work/progress.json."""
+
+    def __init__(self, work, expect, fresh):
+        self.file = work / 'progress.json'
+        self.expect = expect
+        self.done = []
+        try:
+            saved = json.loads(self.file.read_text())
+            if not fresh and all(saved.get(k) == v for k, v in self.expect.items()):
+                self.done = list(saved.get('done', []))
+        except (OSError, ValueError):
+            pass
+        self.resuming = bool(self.done)
+
+    def __contains__(self, name):
+        return name in self.done
+
+    def finish(self, name):
+        if name not in self.done:
+            self.done.append(name)
+        self.file.write_text(json.dumps({**self.expect, 'done': self.done}, indent=1))
+
+    def forget(self, *names):
+        self.done = [d for d in self.done if d not in names]
+        self.file.write_text(json.dumps({**self.expect, 'done': self.done}, indent=1))
+
+
 def default_jobs():
     """One compiler per processor, as far as memory allows (the biggest generated files peak at about
     a gigabyte each)."""
@@ -263,6 +346,10 @@ def main():
     parser.add_argument('--keep-work', action='store_true')
     parser.add_argument('--skip-data', action='store_true',
                         help='make the title only (the disc image is checked and read, not copied)')
+    parser.add_argument('--fresh', action='store_true', help='start over, even after a build that stopped')
+    for name in ('icon', 'background'):
+        parser.add_argument(f'--{name}', type=Path, help=f'your own image for the title {name}')
+        parser.add_argument(f'--{name}-crop', help='the part of it to use: x,y,width,height in its pixels')
     parser.add_argument('--baserom', type=Path, help=argparse.SUPPRESS)  # testing: main.dol and _Main.rel already out
     args = parser.parse_args()
     args.jobs = args.jobs or default_jobs()
@@ -271,35 +358,62 @@ def main():
         raise SystemExit(f'disc image not found: {disc}')
     output.mkdir(parents=True, exist_ok=True)
     work = output / 'srr-build-work'
-    if work.exists():
+    work.mkdir(exist_ok=True)
+    expect = {'builder': builder_fingerprint(), 'skip_data': args.skip_data,
+              'disc': disc_identity(disc) if not args.baserom else str(args.baserom)}
+    progress = Progress(work, expect, args.fresh)
+    if not progress.resuming:
         shutil.rmtree(work)
-    work.mkdir()
+        work.mkdir()
     log = output / 'srr-build.log'
-    log.write_text(f'SRR-PS5 builder, {time.ctime()}, {args.jobs} compilers at once\n', encoding='utf-8')
+    header = (f'SRR-PS5 builder, {time.ctime()}, {args.jobs} compilers at once'
+              + (f', carrying on (done: {", ".join(progress.done)})' if progress.resuming else '') + '\n')
+    if progress.resuming:
+        with open(log, 'a', encoding='utf-8') as out:
+            out.write('\n' + header)
+        print(f'RESUME {" ".join(progress.done)}', flush=True)
+    else:
+        log.write_text(header, encoding='utf-8')
     started = time.time()
 
     data = output / 'srr-ps5'
+    gen = work / 'gen'
     step(1, 'Checking the disc image' if args.skip_data else 'Checking and copying the disc image')
+    need_disc = not ('recomp' in progress and gen.is_dir())
     if args.baserom:
         iso = None
     elif args.skip_data:
-        iso = check_disc(disc, work / 'disc', log)
+        iso = check_disc(disc, None, log, copy=False) if need_disc else None
+    elif 'disc' in progress and any((data / 'baserom').glob('*.iso')):
+        iso = next((data / 'baserom').glob('*.iso'))
+        percent(100)
     else:
+        progress.forget('disc')
         iso = check_disc(disc, data / 'baserom', log)
+        progress.finish('disc')
+    if not args.skip_data:
         for sub in ('saves', 'mods'):
-            (data / sub).mkdir(exist_ok=True)
+            (data / sub).mkdir(parents=True, exist_ok=True)
 
     step(2, 'Recompiling the game code')
-    sources = recompile(iso, work, log, args.baserom)
-    if args.skip_data:
-        shutil.rmtree(work / 'disc', ignore_errors=True)
-
+    if not need_disc:
+        sources = sorted(gen.glob('code_*.c')) + [gen / 'table.c']
+        percent(100)
+    else:
+        # new code to compile: what was compiled from the old is no use
+        progress.forget('recomp')
+        shutil.rmtree(gen, ignore_errors=True)
+        shutil.rmtree(work / 'obj', ignore_errors=True)
+        shutil.rmtree(work / 'baserom', ignore_errors=True)
+        sources = recompile(iso, work, log, args.baserom)
+        progress.finish('recomp')
     step(3, 'Compiling for the PS5 (the longest step)')
-    objects = compile_code(sources, work / 'gen', work / 'obj', args.jobs, log)
+    objects = compile_code(sources, gen, work / 'obj', args.jobs, log)
 
     step(4, 'Linking and signing the title')
     title = output / TITLE_ID
     link_title(objects, work, title, log)
+    title_pictures(args, title, log)
 
     step(5, 'Finishing')
     if not args.keep_work:

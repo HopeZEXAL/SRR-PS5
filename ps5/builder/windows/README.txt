@@ -25,6 +25,15 @@ Got an .rvz (or .wia / .gcz / .ciso)? Convert it in Dolphin first: right-click
 the game, "Convert File...", format ISO. Trimmed or modified images do not
 work.
 
+Title pictures (optional): the builder can use your own images for the
+title's icon and background on the PS5 home screen. Press "Choose..." beside
+Icon or Background, pick an image and drag the frame to the part you want.
+Your choices are remembered for the next build.
+
+If a build stops (or you close the builder), press Build again: it carries
+on from where it stopped instead of starting over. Tick "Start over" to
+begin again from the start.
+
 Texture packs (optional): HD packs made for Dolphin work. Download one, then
 press "Add texture pack..." and pick the .zip, .7z or .rar (or an unpacked
 folder). It goes into srr-ps5\mods; copy that to the console too. Packs are

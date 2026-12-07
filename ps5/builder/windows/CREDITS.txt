@@ -48,6 +48,7 @@ LLVM / Clang 18 (LLVM project) .... Apache 2.0 with LLVM exception
                                                  licenses\LLVM.txt
 Python 3.12 (Python Software Foundation), from python-build-standalone
   (Astral) ........................ PSF licence  licenses\Python.txt
+Pillow (Jeffrey A. Clark and contributors) ... MIT-CMU   licenses\Pillow.txt
 llvm-mingw (Martin Storsjö): builds the builder's launcher.
 
 Art

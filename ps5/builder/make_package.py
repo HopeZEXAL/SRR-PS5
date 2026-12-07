@@ -54,6 +54,8 @@ def main():
     ap.add_argument('--python-win', type=Path, required=True)
     ap.add_argument('--llvm-win', type=Path, required=True)
     ap.add_argument('--llvm-mingw', type=Path, required=True)
+    ap.add_argument('--pillow', type=Path, required=True, help='Pillow wheel for Python 3.12 on Windows (title pictures)')
+    ap.add_argument('--pillow-license', type=Path, required=True, help="Pillow's licence text")
     ap.add_argument('--native-tool-exe', type=Path, help='ps5-native-tool for Windows (PS5_Vulkan tooling/native)')
     ap.add_argument('--ps5-vulkan', type=Path, required='PS5_VULKAN' not in os.environ,
                     default=Path(os.environ.get('PS5_VULKAN', '.')))
@@ -122,7 +124,7 @@ def main():
     shutil.copytree(build / 'dist' / TITLE_ID, b / 'title' / TITLE_ID, ignore=shutil.ignore_patterns('eboot.bin'))
 
     # ---- the builder itself ----
-    for f in ('build.py', 'gui.py', 'texpack.py'):
+    for f in ('build.py', 'gui.py', 'texpack.py', 'art.py'):
         shutil.copy(ROOT / 'ps5/builder/app' / f, b)
     shutil.copy(ROOT / 'ps5/art/icon.png', b / 'icon.png') if (ROOT / 'ps5/art/icon.png').is_file() else None
 
@@ -167,6 +169,9 @@ def main():
         print('warning: no --native-tool-exe; the package cannot sign the title until it is added', file=sys.stderr)
     with tarfile.open(a.python_win) as tf:
         tf.extractall(pkg, filter='data')  # python/
+    import zipfile
+    with zipfile.ZipFile(a.pillow) as z:  # the title-picture crop window and the build's resizing (art.py)
+        z.extractall(pkg / 'python/Lib/site-packages')
     mingw = a.llvm_mingw / 'bin'
     from PIL import Image  # the window's icon, from HopeZEXAL's icon (ps5/art/icon.png, not in git)
     icon = ROOT / 'ps5/art/icon.png'
@@ -183,6 +188,7 @@ def main():
         shutil.copy(ROOT / 'ps5/builder/windows' / f, pkg)
     shutil.copytree(b / 'title' / TITLE_ID / 'licenses', pkg / 'licenses')
     shutil.copy(t / 'llvm/LICENSE.TXT', pkg / 'licenses/LLVM.txt')
+    shutil.copy(a.pillow_license, pkg / 'licenses/Pillow.txt')
     shutil.copy(pkg / 'python/LICENSE.txt', pkg / 'licenses/Python.txt') if (pkg / 'python/LICENSE.txt').is_file() else None
 
     # ---- nothing from the game ----
