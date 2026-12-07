@@ -56,6 +56,9 @@ def main():
     ap.add_argument('--llvm-mingw', type=Path, required=True)
     ap.add_argument('--pillow', type=Path, required=True, help='Pillow wheel for Python 3.12 on Windows (title pictures)')
     ap.add_argument('--pillow-license', type=Path, required=True, help="Pillow's licence text")
+    ap.add_argument('--bc7enc', type=Path, required=True, help="bc7enc.exe (Richard Geldreich's BC7 encoder) for "
+                    'the title background and logo, as the Free Riders builder has it')
+    ap.add_argument('--bc7enc-license', type=Path, required=True)
     ap.add_argument('--native-tool-exe', type=Path, help='ps5-native-tool for Windows (PS5_Vulkan tooling/native)')
     ap.add_argument('--ps5-vulkan', type=Path, required='PS5_VULKAN' not in os.environ,
                     default=Path(os.environ.get('PS5_VULKAN', '.')))
@@ -122,6 +125,10 @@ def main():
 
     # ---- the title without its eboot.bin ----
     shutil.copytree(build / 'dist' / TITLE_ID, b / 'title' / TITLE_ID, ignore=shutil.ignore_patterns('eboot.bin'))
+    # the window can't show the background's DDS: a PNG copy of it beside the title (art.default_picture)
+    from PIL import Image
+    with Image.open(b / 'title' / TITLE_ID / 'sce_sys/pic0.dds') as pic0:
+        pic0.convert('RGB').resize((1920, 1080), Image.LANCZOS).save(b / 'title/background.png', optimize=True)
 
     # ---- the builder itself ----
     for f in ('build.py', 'gui.py', 'texpack.py', 'art.py'):
@@ -163,6 +170,7 @@ def main():
                 with tf.extractfile(m) as src, open(t / 'llvm/LICENSE.TXT', 'wb') as dst:
                     shutil.copyfileobj(src, dst)
                 break
+    shutil.copy(a.bc7enc, t / 'bc7enc.exe')
     if a.native_tool_exe:
         shutil.copy(a.native_tool_exe, t / 'ps5-native-tool.exe')
     else:
@@ -189,6 +197,7 @@ def main():
     shutil.copytree(b / 'title' / TITLE_ID / 'licenses', pkg / 'licenses')
     shutil.copy(t / 'llvm/LICENSE.TXT', pkg / 'licenses/LLVM.txt')
     shutil.copy(a.pillow_license, pkg / 'licenses/Pillow.txt')
+    shutil.copy(a.bc7enc_license, pkg / 'licenses/bc7enc.txt')
     shutil.copy(pkg / 'python/LICENSE.txt', pkg / 'licenses/Python.txt') if (pkg / 'python/LICENSE.txt').is_file() else None
 
     # ---- nothing from the game ----

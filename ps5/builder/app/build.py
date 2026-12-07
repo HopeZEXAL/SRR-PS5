@@ -8,6 +8,7 @@ the disc image itself is what the game reads on the console.
 
   build.py DISC OUTPUT [--jobs N] [--keep-work] [--skip-data] [--fresh]
            [--icon IMAGE [--icon-crop X,Y,W,H]] [--background IMAGE [--background-crop X,Y,W,H]]
+           [--logo IMAGE [--logo-crop X,Y,W,H] [--logo-place X,Y,W]]
 
 DISC is the disc image: a 1:1 .iso of Sonic Riders (USA, GXEE8P revision 0)
 (an .rvz is converted to .iso in Dolphin first). OUTPUT gets:
@@ -17,7 +18,9 @@ Progress goes to stdout as "STEP n/5 text" and "PERCENT p" lines (gui.py reads t
 
 A build that stops keeps its work folder (OUTPUT/srr-build-work), and the next build from the same disc with
 the same builder carries on from there: finished steps are skipped and compiled files kept. --fresh starts
-over. --icon / --background: the player's own pictures for the title (art.py), cut to the crop given.
+over. --icon / --background / --logo: the player's own pictures for the title (art.py), cut to the crop given:
+the background as sce_sys/pic0.dds and pic1.dds, the logo over it on the start screen as pic2.dds (3840x2160
+BC7 DDS files made with bc7enc, as the Free Riders port's builder makes them).
 
 The steps are the ones of the Linux build (configure.py --target ps5 and
 ps5/link_title.sh), with the runtime already compiled: runtime/lib holds
@@ -262,8 +265,19 @@ def title_pictures(args, title, log):
             from PIL import Image, ImageOps
             with Image.open(source) as image:
                 width, height = ImageOps.exif_transpose(image).size
+            if kind.get('free'):
+                box = [int(v) for v in crop.split(',')] if crop else [0, 0, width, height]
+                place = [int(v) for v in args.logo_place.split(',')] if args.logo_place else None
+                art.render_logo(source, box, place, title / 'sce_sys' / kind['file'], tool('bc7enc'),
+                                title / 'sce_sys' / kind['png'])
+                with open(log, 'a', encoding='utf-8') as out:
+                    out.write(f'{kind["title"]}: {source} {box} at {place or "the default place"}\n')
+                continue
             box = [int(v) for v in crop.split(',')] if crop else art.fit_box(width, height, kind['size'][0] / kind['size'][1])
-            art.render(source, box, kind['size'], title / 'sce_sys' / kind['file'])
+            out = title / 'sce_sys' / kind['file']
+            art.render(source, box, kind['size'], out, tool('bc7enc') if out.suffix == '.dds' else None)
+            for copy in kind.get('also', ()):
+                shutil.copyfile(out, title / 'sce_sys' / copy)
             with open(log, 'a', encoding='utf-8') as out:
                 out.write(f'{kind["title"]}: {source} {box}\n')
         except Exception as error:
@@ -347,9 +361,10 @@ def main():
     parser.add_argument('--skip-data', action='store_true',
                         help='make the title only (the disc image is checked and read, not copied)')
     parser.add_argument('--fresh', action='store_true', help='start over, even after a build that stopped')
-    for name in ('icon', 'background'):
+    for name in ('icon', 'background', 'logo'):
         parser.add_argument(f'--{name}', type=Path, help=f'your own image for the title {name}')
         parser.add_argument(f'--{name}-crop', help='the part of it to use: x,y,width,height in its pixels')
+    parser.add_argument('--logo-place', help='where the logo goes: x,y,width on the 3840x2160 start screen')
     parser.add_argument('--baserom', type=Path, help=argparse.SUPPRESS)  # testing: main.dol and _Main.rel already out
     args = parser.parse_args()
     args.jobs = args.jobs or default_jobs()

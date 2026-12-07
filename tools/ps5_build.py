@@ -65,6 +65,6 @@ def add_link(n, t, objs, out, root):
            description="PS5 TITLE $out_dir", pool="console")
     stamp = out + "/title.stamp"
     n.build(stamp, "ps5title", objs, implicit=["ps5/link_title.sh", "ps5/param.json", "ps5/README.txt", "ps5/make_art.py",
-                                         "ps5/art_from_icon.py"] + (["ps5/art/icon.png"] if os.path.exists("ps5/art/icon.png") else []),
+                                         "ps5/art_from_icon.py", "ps5/bc7.py"] + (["ps5/art/icon.png"] if os.path.exists("ps5/art/icon.png") else []),
             variables={"rspfile": rsp, "out_dir": out})
     return stamp

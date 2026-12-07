@@ -2389,6 +2389,16 @@ static void execute(GxFrame* f) {
         if (r == VK_ERROR_DEVICE_LOST) vk_ok(r, "vkQueuePresentKHR");
         g_slayout[idx] = VK_IMAGE_LAYOUT_UNDEFINED;  /* contents not kept between frames */
         g_swap_idx = -1;
+#ifdef SR_PS5
+        /* the launch picture (sce_sys/pic1.dds) covers the screen until the title says it has drawn, as
+         * CrashWOC-PS5 does it */
+        static int splash_hidden;
+        if (!splash_hidden && r == VK_SUCCESS) {
+            int sceSystemServiceHideSplashScreen(void);
+            splash_hidden = 1;
+            rt_log("[ps5] launch picture hidden (%d)", sceSystemServiceHideSplashScreen());
+        }
+#endif
     }
     if (fake_lost_due()) vk_ok(VK_ERROR_DEVICE_LOST, "SR_VK_FAKELOST");  /* test: everything below as after a real loss */
     if (g_shot_pending && (g_lost || !g_fenced[g_slot] ||

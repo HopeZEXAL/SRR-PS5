@@ -60,7 +60,7 @@ app="$out/dist/$title_id"
 rm -rf -- "$app"; mkdir -p "$app/sce_sys" "$app/sce_module"
 "$tool" self --sign --in "$work/eboot.elf" --out "$app/eboot.bin" --magic 0x1D3D154F
 cp "$param" "$app/sce_sys/param.json"
-# icon and background: original art drawn by make_art.py (no picture files in git); SRR_ART_TITLE names it
+# icon and background (sce_sys/icon0.png, pic0.dds and pic1.dds, bc7.py): original art drawn by make_art.py (no picture files in git); SRR_ART_TITLE names it
 # HopeZEXAL's own icon (ps5/art/icon.png, out of git; SRR_ICON names another), else the drawn art; the
 # probe (SRR_ART_TITLE) keeps the drawn art
 icon=${SRR_ICON:-$here/art/icon.png}
@@ -68,6 +68,11 @@ if [[ -z ${SRR_ART_TITLE:-} && -f $icon ]] && python3 "$here/art_from_icon.py" "
   echo "art: $icon"
 else
   python3 "$here/make_art.py" "$app/sce_sys" "${SRR_ART_TITLE:-SRR-PS5}"
+  # its pic0.png as the PS5's 4K BC7 pictures, pic0.dds and pic1.dds (a PNG there is not shown)
+  python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import bc7; from PIL import Image; \
+im = Image.open(sys.argv[2]).convert("RGB").resize((3840, 2160), Image.LANCZOS); \
+[bc7.save(im, sys.argv[3] + n) for n in ("/pic0.dds", "/pic1.dds")]' "$here" "$app/sce_sys/pic0.png" "$app/sce_sys"
+  rm -f "$app/sce_sys/pic0.png"
 fi
 # the clean-room libc module, rebuilt the way PS5_Vulkan's own titles get it, and checked against its pin
 [[ -f $vk/runtime/libc.prx ]] || bash "$vk/tools/rebuild-libc.sh"
