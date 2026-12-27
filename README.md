@@ -13,6 +13,9 @@ contributors (the PS5 port by magatsu_):
 SRR-PS5 is not updated any more and this repository is kept read-only, for reference. Please don't report
 problems with the official PS5 version here.
 
+One thing from SRR-PS5 lives on as a mod for the official version: **Super Sonic on Blue Star II**
+([tools/bluestar2-modmaker](tools/bluestar2-modmaker)).
+
 ---
 
 SRR-PS5 was a fan port of sonic-riders-recomp to the PS5 by HopeZEXAL, made with AI (its code was written by
