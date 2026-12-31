@@ -1,6 +1,6 @@
 # SRR-PS5 (retired)
 
-**This project has ended. Sonic Riders now has an official PlayStation 5 version: play that one.**
+**This project has ended. Sonic Riders now has a PlayStation 5 version by the original author: play that one.**
 
 It is part of [sonic-riders-recomp](https://github.com/teclilla18/sonic-riders-recomp) by teclilla18 and
 contributors (the PS5 port by magatsu_):
